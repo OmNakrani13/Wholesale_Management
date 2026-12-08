@@ -1,0 +1,33 @@
+Wholesale Management System
+
+Description: A wholesaler supplies products to many stores and the stores keep asking for different prices and quantities and maintains its sales and stock as reports.
+
+General:
+	Both wholesaler and store can authenticate where wholesaler and store have to also give its licence number while it goes to authenticate
+wholesaler:
+	- wholesaler has dashboard which has all data of stores as customers which have done order to that wholesaler
+	- wholesaler can make discount for each stores according to its order quantity if ordered quantity is sufficient to deliver
+	- if wholesaler can fulfill that order then it decreases quantity from that stock and also add that total amount in total earnings and according to it order should be updated.
+	- if wholesaler can not fulfill that order then it takes date from alert message and after that mail to store's authenticated gmail as like that order is rejected due to insufficient quantity and next order you can make at given date.
+
+store:
+	- store has also dashboard to make orders
+	- if wholesaler exist then it can place order otherwise not and gives alert like that wholesaler does not exist.
+	- if store make request to wholesaler so that wholesaler receives mail as notification of that request
+admin:
+	
+
+
+Project Future Plannings:
+	- when wholesaler accept that request then store also receives mail as notification
+	- after accept request of store automatically bill generation is done and also mail that to store's authenticated mail 
+	- both have verify its licence number with uploading that document
+	- 
+	
+	
+	
+	
+	
+
+
+ 
