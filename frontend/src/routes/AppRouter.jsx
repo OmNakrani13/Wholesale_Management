@@ -1,0 +1,79 @@
+import { createBrowserRouter } from "react-router-dom";
+
+import Login from "../pages/Login";
+import Register from "../pages/Register";
+import Dashboard from "../pages/Dashboard";
+import ComingSoon from "../pages/ComingSoon";
+import DashboardLayout from "../layouts/DashboardLayout";
+import Products from "../pages/Products";
+
+const router = createBrowserRouter([
+    {
+        path: "/",
+        element: <Login />,
+    },
+    {
+        path: "/login",
+        element: <Login />,
+    },
+    {
+        path: "/register",
+        element: <Register />,
+    },
+    {
+        element: <DashboardLayout />,
+
+        children: [
+            {
+                path: "/dashboard",
+                element: <Dashboard />,
+            },
+            {
+                path: "/products",
+                element: <Products />,
+            },
+        ],
+    },
+    {
+        path: "/products",
+        element: <ComingSoon title="Products" />,
+    },
+    {
+        path: "/inventory",
+        element: <ComingSoon title="Inventory" />,
+    },
+    {
+        path: "/vendors",
+        element: <ComingSoon title="Vendors" />,
+    },
+    {
+        path: "/purchase-orders",
+        element: <ComingSoon title="Purchase Orders" />,
+    },
+    {
+        path: "/purchase-planning",
+        element: <ComingSoon title="Purchase Planning" />,
+    },
+    {
+        path: "/stores",
+        element: <ComingSoon title="Stores" />,
+    },
+    {
+        path: "/store-orders",
+        element: <ComingSoon title="Store Orders" />,
+    },
+    {
+        path: "/sales-reports",
+        element: <ComingSoon title="Sales Reports" />,
+    },
+    {
+        path: "/purchase-invoice-reports",
+        element: <ComingSoon title="Purchase Invoice Reports" />,
+    },
+    {
+        path: "/profile",
+        element: <ComingSoon title="Profile" />,
+    },
+]);
+
+export default router;

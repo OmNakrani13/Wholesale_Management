@@ -1,0 +1,104 @@
+import { useState } from "react";
+import {
+    Outlet,
+    Link,
+    useLocation,
+} from "react-router-dom";
+
+import { Menu, ChevronRight } from "lucide-react";
+import Sidebar from "../components/Sidebar";
+
+const pageDetails = {
+    "/dashboard": ["Dashboard"],
+    "/products": ["Inventory Management", "Products"],
+    "/inventory": ["Inventory Management", "Inventory"],
+    "/vendors": ["Purchase Management", "Vendors"],
+    "/purchase-orders": ["Purchase Management", "Purchase Orders"],
+    "/purchase-planning": ["Purchase Management", "Purchase Planning"],
+    "/stores": ["Sales Management", "Stores"],
+    "/store-orders": ["Sales Management", "Store Orders"],
+    "/sales-reports": ["Reports", "Sales & Invoices"],
+    "/purchase-invoice-reports": ["Reports", "Purchase Invoice Reports"],
+    "/profile": ["Profile"],
+};
+
+export default function DashboardLayout() {
+
+    const [sidebarOpen, setSidebarOpen] = useState(false);
+
+    const location = useLocation();
+
+    const breadcrumbs =
+        pageDetails[location.pathname] || ["Page"];
+
+    return (
+        <div className="min-h-screen bg-gray-50">
+
+            <Sidebar
+                isOpen={sidebarOpen}
+                onClose={() => setSidebarOpen(false)}
+            />
+
+            <div className="min-w-0 lg:ml-64">
+
+                {/* Common Topbar */}
+                <header className="sticky top-0 z-30 flex min-h-16 items-center gap-4 border-b border-gray-200 bg-white px-5 lg:px-7">
+
+                    <button
+                        type="button"
+                        aria-label="Open sidebar"
+                        onClick={() => setSidebarOpen(true)}
+                        className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 lg:hidden"
+                    >
+                        <Menu size={22} />
+                    </button>
+
+                    {/* Breadcrumb */}
+                    <nav
+                        aria-label="Breadcrumb"
+                        className="flex flex-wrap items-center gap-2 text-sm"
+                    >
+                        <Link
+                            to="/dashboard"
+                            className="text-gray-500 hover:text-blue-600"
+                        >
+                            Home
+                        </Link>
+
+                        {breadcrumbs.map((item, index) => (
+                            <div
+                                key={item}
+                                className="flex items-center gap-2"
+                            >
+                                <ChevronRight
+                                    size={15}
+                                    className="text-gray-400"
+                                />
+
+                                <span
+                                    className={
+                                        index === breadcrumbs.length - 1
+                                            ? "font-medium text-gray-900"
+                                            : "text-gray-500"
+                                    }
+                                >
+                                    {item}
+                                </span>
+                            </div>
+                        ))}
+                    </nav>
+
+                </header>
+
+                {/* Dynamic Page Content */}
+                <main className="min-w-0 p-4 sm:p-6">
+
+                    <Outlet />
+
+                </main>
+
+            </div>
+
+        </div>
+    );
+}
