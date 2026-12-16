@@ -1,6 +1,6 @@
 export default function ComingSoon({ title }) {
     return (
-        <div className="flex min-h-screen flex-col items-center justify-center bg-gray-50">
+        <div className="flex min-h-[calc(100vh-7rem)] flex-col items-center justify-center">
             <h1 className="text-3xl font-bold text-gray-900">
                 {title}
             </h1>

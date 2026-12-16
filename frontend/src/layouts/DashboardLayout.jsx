@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
     Outlet,
     Link,
     useLocation,
+    useNavigate,
 } from "react-router-dom";
 
 import { Menu, ChevronRight } from "lucide-react";
 import Sidebar from "../components/Sidebar";
+import { getAccessToken, refreshSession } from "../services/api";
 
 const pageDetails = {
     "/dashboard": ["Dashboard"],
@@ -28,8 +30,32 @@ export default function DashboardLayout() {
 
     const location = useLocation();
 
+    const navigate = useNavigate();
+
+    // A page reload loses the access token; the refresh-token cookie restores
+    // the session. Without a session, go to the login page.
+    const [sessionReady, setSessionReady] = useState(
+        () => Boolean(getAccessToken())
+    );
+
+    useEffect(() => {
+        if (sessionReady) return;
+
+        let active = true;
+
+        refreshSession()
+            .then(() => active && setSessionReady(true))
+            .catch(() => active && navigate("/login", { replace: true }));
+
+        return () => {
+            active = false;
+        };
+    }, [sessionReady, navigate]);
+
     const breadcrumbs =
         pageDetails[location.pathname] || ["Page"];
+
+    if (!sessionReady) return null;
 
     return (
         <div className="min-h-screen bg-gray-50">

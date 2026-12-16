@@ -1,4 +1,4 @@
-import { verifyToken } from "../utils/jwt.js";
+import { verifyAccessToken } from "../utils/jwt.js";
 
 export const authenticate = (req, res, next) => {
     try {
@@ -13,7 +13,7 @@ export const authenticate = (req, res, next) => {
 
         const token = authHeader.split(" ")[1];
 
-        const decoded = verifyToken(token);
+        const decoded = verifyAccessToken(token);
 
         req.user = decoded;
 
@@ -21,10 +21,12 @@ export const authenticate = (req, res, next) => {
 
     } catch (error) {
 
+        // The client should call POST /api/auth/refresh and retry.
         if (error.name === "TokenExpiredError") {
             return res.status(401).json({
                 success: false,
-                message: "Token expired. Please login again",
+                code: "TOKEN_EXPIRED",
+                message: "Access token expired",
             });
         }
 

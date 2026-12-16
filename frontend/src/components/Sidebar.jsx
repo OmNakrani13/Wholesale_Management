@@ -1,4 +1,4 @@
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 
 import {
     Package,
@@ -14,6 +14,8 @@ import {
     LogOut,
     X,
 } from "lucide-react";
+
+import { logout } from "../services/api";
 
 const navigation = [
     {
@@ -99,6 +101,14 @@ export default function Sidebar({
     userName = "Rajesh Mehta",
     businessName = "Apex Wholesale Traders",
 }) {
+
+    const navigate = useNavigate();
+
+    // Ends the session on the server too, so the refresh token stops working.
+    const handleLogout = async () => {
+        await logout();
+        navigate("/login", { replace: true });
+    };
 
     const initials = userName
         .split(" ")
@@ -235,13 +245,14 @@ export default function Sidebar({
 
                     </Link>
 
-                    <Link
-                        to="/login"
-                        className="mt-3 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-600 hover:bg-red-50 hover:text-red-600"
+                    <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="mt-3 flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-600 hover:bg-red-50 hover:text-red-600"
                     >
                         <LogOut size={19} />
                         Logout
-                    </Link>
+                    </button>
 
                 </div>
 

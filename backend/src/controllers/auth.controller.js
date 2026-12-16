@@ -5,7 +5,38 @@ import {
   comparePassword,
 } from "../utils/bcrypt.js";
 
-import { generateToken } from "../utils/jwt.js";
+import { generateAccessToken } from "../utils/jwt.js";
+
+import {
+  REFRESH_COOKIE,
+  setRefreshCookie,
+  clearRefreshCookie,
+} from "../utils/cookies.js";
+
+import {
+  issueRefreshToken,
+  rotateRefreshToken,
+  revokeRefreshToken,
+} from "../services/refreshToken.service.js";
+
+const userSelect = {
+  id: true,
+  name: true,
+  email: true,
+  phone: true,
+  address: true,
+  last_login_at: true,
+  wholesalers: true,
+};
+
+// Access token in the response body, refresh token in an httpOnly cookie.
+const startSession = async (res, userId, rememberMe = false) => {
+  const refresh = await issueRefreshToken(userId, rememberMe);
+
+  setRefreshCookie(res, refresh.token, refresh.record);
+
+  return generateAccessToken(userId);
+};
 
 
 export const register = async (req, res) => {
@@ -76,8 +107,7 @@ export const register = async (req, res) => {
       },
     });
 
-    // Generate JWT token
-    const token = generateToken(user.id);
+    const token = await startSession(res, user.id);
 
     return res.status(201).json({
       success: true,
@@ -112,7 +142,7 @@ export const register = async (req, res) => {
 export const login = async (req, res) => {
   try {
 
-    const { email, password } = req.body;
+    const { email, password, remember_me } = req.body;
 
     // Find user
     const user = await prisma.user.findUnique({
@@ -153,8 +183,7 @@ export const login = async (req, res) => {
       },
     });
 
-    // Generate JWT token
-    const token = generateToken(user.id);
+    const token = await startSession(res, user.id, remember_me);
 
     // Remove hashed password from response
     const { hashed_password, ...safeUser } = user;
@@ -190,15 +219,7 @@ export const getMe = async (req, res) => {
         id: req.user.userId,
       },
 
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        phone: true,
-        address: true,
-        last_login_at: true,
-        wholesalers: true,
-      },
+      select: userSelect,
     });
 
     if (!user) {
@@ -214,6 +235,91 @@ export const getMe = async (req, res) => {
     });
 
   } catch (error) {
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+
+// ===============================
+// REFRESH ACCESS TOKEN
+// ===============================
+
+// Uses the refresh-token cookie to issue a new access token, and swaps the
+// refresh token for a new one (rotation), so each refresh token works only once.
+export const refresh = async (req, res) => {
+  try {
+
+    const result = await rotateRefreshToken(req.cookies?.[REFRESH_COOKIE]);
+
+    if (result.status === "reused") {
+      console.warn(
+        `Refresh token reuse detected for user ${result.userId}. Session revoked.`
+      );
+    }
+
+    const user =
+      result.status === "rotated" || result.status === "concurrent"
+        ? await prisma.user.findUnique({
+            where: { id: result.userId },
+            select: userSelect,
+          })
+        : null;
+
+    if (!user) {
+      clearRefreshCookie(res);
+
+      return res.status(401).json({
+        success: false,
+        message: "Session expired. Please login again",
+      });
+    }
+
+    setRefreshCookie(res, result.token, result.record);
+
+    return res.status(200).json({
+      success: true,
+      token: generateAccessToken(user.id),
+      user,
+    });
+
+  } catch (error) {
+
+    console.error("Refresh error:", error.code || error.name);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+
+// ===============================
+// LOGOUT
+// ===============================
+
+// Revokes this login's refresh tokens and removes the cookie.
+export const logout = async (req, res) => {
+  try {
+
+    await revokeRefreshToken(req.cookies?.[REFRESH_COOKIE]);
+
+    clearRefreshCookie(res);
+
+    return res.status(200).json({
+      success: true,
+      message: "Logged out successfully",
+    });
+
+  } catch (error) {
+
+    console.error("Logout error:", error.code || error.name);
+
+    clearRefreshCookie(res);
 
     return res.status(500).json({
       success: false,

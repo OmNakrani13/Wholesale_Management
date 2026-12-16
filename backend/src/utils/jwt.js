@@ -6,7 +6,8 @@ if (!JWT_SECRET) {
   throw new Error("JWT_SECRET is not configured");
 }
 
-export const generateToken = (userId) => {
+// Short-lived: when it expires the client gets a new one from POST /api/auth/refresh.
+export const generateAccessToken = (userId) => {
   return jwt.sign(
     {
       userId: userId,
@@ -14,12 +15,12 @@ export const generateToken = (userId) => {
     JWT_SECRET,
     {
       algorithm: "HS256",
-      expiresIn: process.env.JWT_EXPIRES_IN || "1h",
+      expiresIn: process.env.JWT_EXPIRES_IN || "15m",
     }
   );
 };
 
-export const verifyToken = (token) => {
+export const verifyAccessToken = (token) => {
   return jwt.verify(token, JWT_SECRET, {
     algorithms: ["HS256"],
   });

@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
-    Menu,
     Package,
     Truck,
     Store,
@@ -10,7 +9,6 @@ import {
     IndianRupee,
     ClipboardList,
     ShoppingCart,
-    ChevronRight,
 } from "lucide-react";
 
 import {
@@ -23,8 +21,6 @@ import {
     Legend,
     ResponsiveContainer,
 } from "recharts";
-
-import Sidebar from "../components/Sidebar";
 
 
 // ================================
@@ -261,8 +257,6 @@ function StatusBadge({ status }) {
 
 export default function Dashboard() {
 
-    const [sidebarOpen, setSidebarOpen] = useState(false);
-
     const [selectedRange, setSelectedRange] =
         useState("This Month");
 
@@ -308,562 +302,513 @@ export default function Dashboard() {
         "rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600";
 
     return (
-        <div className="min-h-screen bg-gray-50">
+        <div className="space-y-6">
 
-            {/* Sidebar */}
-            <Sidebar
-                isOpen={sidebarOpen}
-                onClose={() => setSidebarOpen(false)}
-            />
+            {/* Page Header */}
+            <div className="flex flex-wrap items-center justify-between gap-4">
 
-            {/* Main Content */}
-            <div className="min-w-0 lg:ml-64">
+                <h1 className="text-2xl font-bold text-gray-900">
+                    Dashboard
+                </h1>
 
-                {/* Topbar */}
-                <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-gray-200 bg-white px-5 lg:px-7">
+                <div className="flex flex-wrap items-center gap-3">
 
-                    <button
-                        type="button"
-                        aria-label="Open sidebar"
-                        onClick={() => setSidebarOpen(true)}
-                        className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 lg:hidden"
-                    >
-                        <Menu size={22} />
-                    </button>
+                    {/* Date Range Buttons */}
+                    <div className="flex flex-wrap rounded-lg border border-gray-200 bg-white p-1">
 
-                    <nav className="flex items-center gap-2 text-sm">
+                        {dateRanges.map((range) => (
+                            <button
+                                type="button"
+                                key={range}
+                                onClick={() =>
+                                    setSelectedRange(range)
+                                }
+                                className={`
+                                    rounded-md px-3 py-2
+                                    text-xs font-medium
+                                    transition-colors
+                                    ${selectedRange === range
+                                        ? "bg-blue-600 text-white"
+                                        : "text-gray-600 hover:bg-gray-100"}
+                                `}
+                            >
+                                {range}
+                            </button>
+                        ))}
 
-                        <Link
-                            to="/dashboard"
-                            className="text-gray-500 hover:text-blue-600"
-                        >
-                            Home
-                        </Link>
+                    </div>
 
-                        <ChevronRight
-                            size={15}
-                            className="text-gray-400"
+                    {/* Date Inputs */}
+                    <label className="flex items-center gap-2 text-sm text-gray-600">
+
+                        From
+
+                        <input
+                            type="date"
+                            value={fromDate}
+                            max={toDate}
+                            onChange={(e) => {
+                                setFromDate(e.target.value);
+                                setSelectedRange("Custom Range");
+                            }}
+                            className={dateClass}
                         />
 
-                        <span className="font-medium text-gray-900">
-                            Dashboard
-                        </span>
+                    </label>
 
-                    </nav>
+                    <label className="flex items-center gap-2 text-sm text-gray-600">
 
-                </header>
+                        To
 
-                <main className="space-y-6 p-4 sm:p-6">
+                        <input
+                            type="date"
+                            value={toDate}
+                            min={fromDate}
+                            onChange={(e) => {
+                                setToDate(e.target.value);
+                                setSelectedRange("Custom Range");
+                            }}
+                            className={dateClass}
+                        />
 
-                    {/* Page Header */}
-                    <div className="flex flex-wrap items-center justify-between gap-4">
+                    </label>
 
-                        <h1 className="text-2xl font-bold text-gray-900">
-                            Dashboard
-                        </h1>
-
-                        <div className="flex flex-wrap items-center gap-3">
-
-                            {/* Date Range Buttons */}
-                            <div className="flex flex-wrap rounded-lg border border-gray-200 bg-white p-1">
-
-                                {dateRanges.map((range) => (
-                                    <button
-                                        type="button"
-                                        key={range}
-                                        onClick={() =>
-                                            setSelectedRange(range)
-                                        }
-                                        className={`
-                                            rounded-md px-3 py-2
-                                            text-xs font-medium
-                                            transition-colors
-                                            ${selectedRange === range
-                                                ? "bg-blue-600 text-white"
-                                                : "text-gray-600 hover:bg-gray-100"}
-                                        `}
-                                    >
-                                        {range}
-                                    </button>
-                                ))}
-
-                            </div>
-
-                            {/* Date Inputs */}
-                            <label className="flex items-center gap-2 text-sm text-gray-600">
-
-                                From
-
-                                <input
-                                    type="date"
-                                    value={fromDate}
-                                    max={toDate}
-                                    onChange={(e) => {
-                                        setFromDate(e.target.value);
-                                        setSelectedRange("Custom Range");
-                                    }}
-                                    className={dateClass}
-                                />
-
-                            </label>
-
-                            <label className="flex items-center gap-2 text-sm text-gray-600">
-
-                                To
-
-                                <input
-                                    type="date"
-                                    value={toDate}
-                                    min={fromDate}
-                                    onChange={(e) => {
-                                        setToDate(e.target.value);
-                                        setSelectedRange("Custom Range");
-                                    }}
-                                    className={dateClass}
-                                />
-
-                            </label>
-
-                        </div>
-
-                    </div>
-
-
-                    {/* Statistics Cards */}
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-
-                        {statistics.map((stat) => {
-
-                            const Icon = stat.icon;
-
-                            return (
-                                <div
-                                    key={stat.label}
-                                    className={`
-                                        flex items-center gap-4
-                                        rounded-xl border border-gray-200
-                                        bg-white p-5 shadow-sm
-                                        ${stat.wide ? "xl:col-span-2" : ""}
-                                    `}
-                                >
-                                    <div
-                                        className={`
-                                            flex h-12 w-12 shrink-0
-                                            items-center justify-center
-                                            rounded-xl ${stat.color}
-                                        `}
-                                    >
-                                        <Icon size={24} />
-                                    </div>
-
-                                    <div className="min-w-0">
-
-                                        <p className="text-sm font-medium text-gray-500">
-                                            {stat.label}
-                                        </p>
-
-                                        <p className="mt-1 break-words text-xl font-bold text-gray-900">
-                                            {stat.value}
-                                        </p>
-
-                                    </div>
-
-                                </div>
-                            );
-                        })}
-
-                    </div>
-
-
-                    {/* Charts */}
-                    <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-
-                        {/* Monthly Sales */}
-                        <section className="min-w-0 rounded-xl border border-gray-200 bg-white shadow-sm">
-
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-5 py-4">
-
-                                <h2 className="font-semibold text-gray-900">
-                                    Monthly Sales Overview
-                                </h2>
-
-                                <span className="text-xs text-gray-500">
-                                    2026 · Dec to date
-                                </span>
-
-                            </div>
-
-                            <div className="h-72 p-4">
-
-                                <ResponsiveContainer
-                                    width="100%"
-                                    height="100%"
-                                >
-                                    <BarChart data={monthlySales}>
-
-                                        <CartesianGrid
-                                            strokeDasharray="3 3"
-                                            vertical={false}
-                                            stroke="#e5e7eb"
-                                        />
-
-                                        <XAxis
-                                            dataKey="month"
-                                            fontSize={11}
-                                            axisLine={false}
-                                            tickLine={false}
-                                        />
-
-                                        <YAxis
-                                            domain={[0, 20]}
-                                            ticks={[0, 5, 10, 15, 20]}
-                                            tickFormatter={(value) =>
-                                                value === 0
-                                                    ? "₹0"
-                                                    : `₹${value} L`
-                                            }
-                                            fontSize={11}
-                                            axisLine={false}
-                                            tickLine={false}
-                                        />
-
-                                        <Tooltip
-                                            formatter={(value) => [
-                                                `₹${Number(value).toFixed(2)} L`,
-                                                "Sales",
-                                            ]}
-                                        />
-
-                                        <Bar
-                                            dataKey="sales"
-                                            fill="#2563eb"
-                                            radius={[4, 4, 0, 0]}
-                                            maxBarSize={32}
-                                        />
-
-                                    </BarChart>
-                                </ResponsiveContainer>
-
-                            </div>
-
-                        </section>
-
-
-                        {/* Purchases vs Sales */}
-                        <section className="min-w-0 rounded-xl border border-gray-200 bg-white shadow-sm">
-
-                            <div className="border-b border-gray-100 px-5 py-4">
-
-                                <h2 className="font-semibold text-gray-900">
-                                    Purchases vs Sales
-                                </h2>
-
-                            </div>
-
-                            <div className="h-72 p-4">
-
-                                <ResponsiveContainer
-                                    width="100%"
-                                    height="100%"
-                                >
-                                    <BarChart data={purchasesVsSales}>
-
-                                        <CartesianGrid
-                                            strokeDasharray="3 3"
-                                            vertical={false}
-                                            stroke="#e5e7eb"
-                                        />
-
-                                        <XAxis
-                                            dataKey="month"
-                                            fontSize={11}
-                                            axisLine={false}
-                                            tickLine={false}
-                                        />
-
-                                        <YAxis
-                                            domain={[0, 20]}
-                                            ticks={[0, 5, 10, 15, 20]}
-                                            tickFormatter={(value) =>
-                                                value === 0
-                                                    ? "₹0"
-                                                    : `₹${value} L`
-                                            }
-                                            fontSize={11}
-                                            axisLine={false}
-                                            tickLine={false}
-                                        />
-
-                                        <Tooltip
-                                            formatter={(value, name) => [
-                                                `₹${Number(value).toFixed(2)} L`,
-                                                name,
-                                            ]}
-                                        />
-
-                                        <Legend />
-
-                                        <Bar
-                                            dataKey="sales"
-                                            name="Sales"
-                                            fill="#2563eb"
-                                            radius={[4, 4, 0, 0]}
-                                            maxBarSize={25}
-                                        />
-
-                                        <Bar
-                                            dataKey="purchases"
-                                            name="Purchases"
-                                            fill="#14b8a6"
-                                            radius={[4, 4, 0, 0]}
-                                            maxBarSize={25}
-                                        />
-
-                                    </BarChart>
-                                </ResponsiveContainer>
-
-                            </div>
-
-                        </section>
-
-                    </div>
-
-
-                    {/* Orders and Stock Table */}
-                    <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-
-                        {/* Tabs */}
-                        <div className="flex overflow-x-auto border-b border-gray-200">
-
-                            {tabs.map((tab) => (
-                                <button
-                                    type="button"
-                                    key={tab.id}
-                                    onClick={() => setActiveTab(tab.id)}
-                                    className={`
-                                        whitespace-nowrap border-b-2
-                                        px-5 py-4 text-sm font-medium
-                                        transition-colors
-                                        ${activeTab === tab.id
-                                            ? "border-blue-600 text-blue-600"
-                                            : "border-transparent text-gray-500 hover:text-gray-900"}
-                                    `}
-                                >
-                                    {tab.label}
-                                </button>
-                            ))}
-
-                        </div>
-
-
-                        {/* Purchase Orders Table */}
-                        {activeTab === "purchase" && (
-
-                            <div className="overflow-x-auto">
-
-                                <table className="w-full whitespace-nowrap">
-
-                                    <thead className="bg-gray-50">
-                                        <tr>
-                                            <th className={thClass}>
-                                                PO Number
-                                            </th>
-
-                                            <th className={thClass}>
-                                                Vendor
-                                            </th>
-
-                                            <th className={`${thClass} text-right`}>
-                                                Amount
-                                            </th>
-
-                                            <th className={thClass}>
-                                                Status
-                                            </th>
-                                        </tr>
-                                    </thead>
-
-                                    <tbody className="divide-y divide-gray-100">
-
-                                        {purchaseOrders.map((order) => (
-                                            <tr
-                                                key={order.id}
-                                                className="hover:bg-gray-50"
-                                            >
-                                                <td className={tdClass}>
-                                                    <Link
-                                                        to={`/purchase-orders/${order.id}`}
-                                                        className="font-medium text-blue-600 hover:underline"
-                                                    >
-                                                        {order.id}
-                                                    </Link>
-                                                </td>
-
-                                                <td className={tdClass}>
-                                                    {order.vendor}
-                                                </td>
-
-                                                <td className={`${tdClass} text-right font-medium`}>
-                                                    {order.amount}
-                                                </td>
-
-                                                <td className={tdClass}>
-                                                    <StatusBadge
-                                                        status={order.status}
-                                                    />
-                                                </td>
-                                            </tr>
-                                        ))}
-
-                                    </tbody>
-
-                                </table>
-
-                            </div>
-                        )}
-
-
-                        {/* Store Orders Table */}
-                        {activeTab === "store" && (
-
-                            <div className="overflow-x-auto">
-
-                                <table className="w-full whitespace-nowrap">
-
-                                    <thead className="bg-gray-50">
-                                        <tr>
-                                            <th className={thClass}>
-                                                Order Number
-                                            </th>
-
-                                            <th className={thClass}>
-                                                Store
-                                            </th>
-
-                                            <th className={`${thClass} text-right`}>
-                                                Amount
-                                            </th>
-
-                                            <th className={thClass}>
-                                                Status
-                                            </th>
-                                        </tr>
-                                    </thead>
-
-                                    <tbody className="divide-y divide-gray-100">
-
-                                        {storeOrders.map((order) => (
-                                            <tr
-                                                key={order.id}
-                                                className="hover:bg-gray-50"
-                                            >
-                                                <td className={tdClass}>
-                                                    <Link
-                                                        to={`/store-orders/${order.id}`}
-                                                        className="font-medium text-blue-600 hover:underline"
-                                                    >
-                                                        {order.id}
-                                                    </Link>
-                                                </td>
-
-                                                <td className={tdClass}>
-                                                    {order.store}
-                                                </td>
-
-                                                <td className={`${tdClass} text-right font-medium`}>
-                                                    {order.amount}
-                                                </td>
-
-                                                <td className={tdClass}>
-                                                    <StatusBadge
-                                                        status={order.status}
-                                                    />
-                                                </td>
-                                            </tr>
-                                        ))}
-
-                                    </tbody>
-
-                                </table>
-
-                            </div>
-                        )}
-
-
-                        {/* Low Stock Products Table */}
-                        {activeTab === "stock" && (
-
-                            <div className="overflow-x-auto">
-
-                                <table className="w-full whitespace-nowrap">
-
-                                    <thead className="bg-gray-50">
-                                        <tr>
-                                            <th className={thClass}>
-                                                SKU
-                                            </th>
-
-                                            <th className={thClass}>
-                                                Product
-                                            </th>
-
-                                            <th className={`${thClass} text-right`}>
-                                                Available Stock
-                                            </th>
-
-                                            <th className={`${thClass} text-right`}>
-                                                Min Stock
-                                            </th>
-
-                                            <th className={thClass}>
-                                                Status
-                                            </th>
-                                        </tr>
-                                    </thead>
-
-                                    <tbody className="divide-y divide-gray-100">
-
-                                        {lowStockProducts.map((product) => (
-                                            <tr
-                                                key={product.sku}
-                                                className="hover:bg-gray-50"
-                                            >
-                                                <td className={`${tdClass} font-mono`}>
-                                                    {product.sku}
-                                                </td>
-
-                                                <td className={tdClass}>
-                                                    {product.name}
-                                                </td>
-
-                                                <td className={`${tdClass} text-right`}>
-                                                    {product.available}
-                                                </td>
-
-                                                <td className={`${tdClass} text-right`}>
-                                                    {product.minimum}
-                                                </td>
-
-                                                <td className={tdClass}>
-                                                    <StatusBadge
-                                                        status={product.status}
-                                                    />
-                                                </td>
-                                            </tr>
-                                        ))}
-
-                                    </tbody>
-
-                                </table>
-
-                            </div>
-                        )}
-
-                    </section>
-
-                </main>
+                </div>
 
             </div>
+
+
+            {/* Statistics Cards */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+                {statistics.map((stat) => {
+
+                    const Icon = stat.icon;
+
+                    return (
+                        <div
+                            key={stat.label}
+                            className={`
+                                flex items-center gap-4
+                                rounded-xl border border-gray-200
+                                bg-white p-5 shadow-sm
+                                ${stat.wide ? "xl:col-span-2" : ""}
+                            `}
+                        >
+                            <div
+                                className={`
+                                    flex h-12 w-12 shrink-0
+                                    items-center justify-center
+                                    rounded-xl ${stat.color}
+                                `}
+                            >
+                                <Icon size={24} />
+                            </div>
+
+                            <div className="min-w-0">
+
+                                <p className="text-sm font-medium text-gray-500">
+                                    {stat.label}
+                                </p>
+
+                                <p className="mt-1 break-words text-xl font-bold text-gray-900">
+                                    {stat.value}
+                                </p>
+
+                            </div>
+
+                        </div>
+                    );
+                })}
+
+            </div>
+
+
+            {/* Charts */}
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+
+                {/* Monthly Sales */}
+                <section className="min-w-0 rounded-xl border border-gray-200 bg-white shadow-sm">
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-5 py-4">
+
+                        <h2 className="font-semibold text-gray-900">
+                            Monthly Sales Overview
+                        </h2>
+
+                        <span className="text-xs text-gray-500">
+                            2026 · Dec to date
+                        </span>
+
+                    </div>
+
+                    <div className="h-72 p-4">
+
+                        <ResponsiveContainer
+                            width="100%"
+                            height="100%"
+                        >
+                            <BarChart data={monthlySales}>
+
+                                <CartesianGrid
+                                    strokeDasharray="3 3"
+                                    vertical={false}
+                                    stroke="#e5e7eb"
+                                />
+
+                                <XAxis
+                                    dataKey="month"
+                                    fontSize={11}
+                                    axisLine={false}
+                                    tickLine={false}
+                                />
+
+                                <YAxis
+                                    domain={[0, 20]}
+                                    ticks={[0, 5, 10, 15, 20]}
+                                    tickFormatter={(value) =>
+                                        value === 0
+                                            ? "₹0"
+                                            : `₹${value} L`
+                                    }
+                                    fontSize={11}
+                                    axisLine={false}
+                                    tickLine={false}
+                                />
+
+                                <Tooltip
+                                    formatter={(value) => [
+                                        `₹${Number(value).toFixed(2)} L`,
+                                        "Sales",
+                                    ]}
+                                />
+
+                                <Bar
+                                    dataKey="sales"
+                                    fill="#2563eb"
+                                    radius={[4, 4, 0, 0]}
+                                    maxBarSize={32}
+                                />
+
+                            </BarChart>
+                        </ResponsiveContainer>
+
+                    </div>
+
+                </section>
+
+
+                {/* Purchases vs Sales */}
+                <section className="min-w-0 rounded-xl border border-gray-200 bg-white shadow-sm">
+
+                    <div className="border-b border-gray-100 px-5 py-4">
+
+                        <h2 className="font-semibold text-gray-900">
+                            Purchases vs Sales
+                        </h2>
+
+                    </div>
+
+                    <div className="h-72 p-4">
+
+                        <ResponsiveContainer
+                            width="100%"
+                            height="100%"
+                        >
+                            <BarChart data={purchasesVsSales}>
+
+                                <CartesianGrid
+                                    strokeDasharray="3 3"
+                                    vertical={false}
+                                    stroke="#e5e7eb"
+                                />
+
+                                <XAxis
+                                    dataKey="month"
+                                    fontSize={11}
+                                    axisLine={false}
+                                    tickLine={false}
+                                />
+
+                                <YAxis
+                                    domain={[0, 20]}
+                                    ticks={[0, 5, 10, 15, 20]}
+                                    tickFormatter={(value) =>
+                                        value === 0
+                                            ? "₹0"
+                                            : `₹${value} L`
+                                    }
+                                    fontSize={11}
+                                    axisLine={false}
+                                    tickLine={false}
+                                />
+
+                                <Tooltip
+                                    formatter={(value, name) => [
+                                        `₹${Number(value).toFixed(2)} L`,
+                                        name,
+                                    ]}
+                                />
+
+                                <Legend />
+
+                                <Bar
+                                    dataKey="sales"
+                                    name="Sales"
+                                    fill="#2563eb"
+                                    radius={[4, 4, 0, 0]}
+                                    maxBarSize={25}
+                                />
+
+                                <Bar
+                                    dataKey="purchases"
+                                    name="Purchases"
+                                    fill="#14b8a6"
+                                    radius={[4, 4, 0, 0]}
+                                    maxBarSize={25}
+                                />
+
+                            </BarChart>
+                        </ResponsiveContainer>
+
+                    </div>
+
+                </section>
+
+            </div>
+
+
+            {/* Orders and Stock Table */}
+            <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+
+                {/* Tabs */}
+                <div className="flex overflow-x-auto border-b border-gray-200">
+
+                    {tabs.map((tab) => (
+                        <button
+                            type="button"
+                            key={tab.id}
+                            onClick={() => setActiveTab(tab.id)}
+                            className={`
+                                whitespace-nowrap border-b-2
+                                px-5 py-4 text-sm font-medium
+                                transition-colors
+                                ${activeTab === tab.id
+                                    ? "border-blue-600 text-blue-600"
+                                    : "border-transparent text-gray-500 hover:text-gray-900"}
+                            `}
+                        >
+                            {tab.label}
+                        </button>
+                    ))}
+
+                </div>
+
+
+                {/* Purchase Orders Table */}
+                {activeTab === "purchase" && (
+
+                    <div className="overflow-x-auto">
+
+                        <table className="w-full whitespace-nowrap">
+
+                            <thead className="bg-gray-50">
+                                <tr>
+                                    <th className={thClass}>
+                                        PO Number
+                                    </th>
+
+                                    <th className={thClass}>
+                                        Vendor
+                                    </th>
+
+                                    <th className={`${thClass} text-right`}>
+                                        Amount
+                                    </th>
+
+                                    <th className={thClass}>
+                                        Status
+                                    </th>
+                                </tr>
+                            </thead>
+
+                            <tbody className="divide-y divide-gray-100">
+
+                                {purchaseOrders.map((order) => (
+                                    <tr
+                                        key={order.id}
+                                        className="hover:bg-gray-50"
+                                    >
+                                        <td className={tdClass}>
+                                            <Link
+                                                to={`/purchase-orders/${order.id}`}
+                                                className="font-medium text-blue-600 hover:underline"
+                                            >
+                                                {order.id}
+                                            </Link>
+                                        </td>
+
+                                        <td className={tdClass}>
+                                            {order.vendor}
+                                        </td>
+
+                                        <td className={`${tdClass} text-right font-medium`}>
+                                            {order.amount}
+                                        </td>
+
+                                        <td className={tdClass}>
+                                            <StatusBadge
+                                                status={order.status}
+                                            />
+                                        </td>
+                                    </tr>
+                                ))}
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+                )}
+
+
+                {/* Store Orders Table */}
+                {activeTab === "store" && (
+
+                    <div className="overflow-x-auto">
+
+                        <table className="w-full whitespace-nowrap">
+
+                            <thead className="bg-gray-50">
+                                <tr>
+                                    <th className={thClass}>
+                                        Order Number
+                                    </th>
+
+                                    <th className={thClass}>
+                                        Store
+                                    </th>
+
+                                    <th className={`${thClass} text-right`}>
+                                        Amount
+                                    </th>
+
+                                    <th className={thClass}>
+                                        Status
+                                    </th>
+                                </tr>
+                            </thead>
+
+                            <tbody className="divide-y divide-gray-100">
+
+                                {storeOrders.map((order) => (
+                                    <tr
+                                        key={order.id}
+                                        className="hover:bg-gray-50"
+                                    >
+                                        <td className={tdClass}>
+                                            <Link
+                                                to={`/store-orders/${order.id}`}
+                                                className="font-medium text-blue-600 hover:underline"
+                                            >
+                                                {order.id}
+                                            </Link>
+                                        </td>
+
+                                        <td className={tdClass}>
+                                            {order.store}
+                                        </td>
+
+                                        <td className={`${tdClass} text-right font-medium`}>
+                                            {order.amount}
+                                        </td>
+
+                                        <td className={tdClass}>
+                                            <StatusBadge
+                                                status={order.status}
+                                            />
+                                        </td>
+                                    </tr>
+                                ))}
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+                )}
+
+
+                {/* Low Stock Products Table */}
+                {activeTab === "stock" && (
+
+                    <div className="overflow-x-auto">
+
+                        <table className="w-full whitespace-nowrap">
+
+                            <thead className="bg-gray-50">
+                                <tr>
+                                    <th className={thClass}>
+                                        SKU
+                                    </th>
+
+                                    <th className={thClass}>
+                                        Product
+                                    </th>
+
+                                    <th className={`${thClass} text-right`}>
+                                        Available Stock
+                                    </th>
+
+                                    <th className={`${thClass} text-right`}>
+                                        Min Stock
+                                    </th>
+
+                                    <th className={thClass}>
+                                        Status
+                                    </th>
+                                </tr>
+                            </thead>
+
+                            <tbody className="divide-y divide-gray-100">
+
+                                {lowStockProducts.map((product) => (
+                                    <tr
+                                        key={product.sku}
+                                        className="hover:bg-gray-50"
+                                    >
+                                        <td className={`${tdClass} font-mono`}>
+                                            {product.sku}
+                                        </td>
+
+                                        <td className={tdClass}>
+                                            {product.name}
+                                        </td>
+
+                                        <td className={`${tdClass} text-right`}>
+                                            {product.available}
+                                        </td>
+
+                                        <td className={`${tdClass} text-right`}>
+                                            {product.minimum}
+                                        </td>
+
+                                        <td className={tdClass}>
+                                            <StatusBadge
+                                                status={product.status}
+                                            />
+                                        </td>
+                                    </tr>
+                                ))}
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+                )}
+
+            </section>
 
         </div>
     );

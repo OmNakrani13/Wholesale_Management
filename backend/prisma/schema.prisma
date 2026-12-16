@@ -24,8 +24,29 @@ model User{
   updatedAt       DateTime  @updatedAt
 
   wholesalers     Wholesaler[]
-  
+  refresh_tokens  RefreshToken[]
+
   @@map("users")
+}
+
+// One row per issued refresh token. Only a SHA-256 hash of the token is stored.
+// Tokens rotated from the same login share a family_id, so the whole session can be revoked.
+model RefreshToken {
+  id             Int       @id @default(autoincrement())
+  user_id        Int
+  token_hash     String    @unique
+  family_id      String
+  remember_me    Boolean   @default(false)
+  expires_at     DateTime
+  revoked_at     DateTime?
+  replaced_by_id Int?
+  created_at     DateTime  @default(now())
+
+  user           User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@index([family_id])
+  @@map("refresh_tokens")
 }
 
 model Wholesaler {

@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema } from "../schemas/auth.schema";
 import { useNavigate } from "react-router-dom";
+import { setAccessToken } from "../services/api";
 
 export default function Login() {
 
@@ -49,6 +50,9 @@ export default function Login() {
                 {
                     method: "POST",
 
+                    // Lets the browser store the refresh-token cookie.
+                    credentials: "include",
+
                     headers: {
                         "Content-Type": "application/json",
                     },
@@ -68,8 +72,8 @@ export default function Login() {
 
             setSuccessMessage("Login successful");
 
-            // result.token contains the JWT access token.
-            // Connect your authentication context here.
+            // The access token stays in memory; the refresh token arrived as a cookie.
+            setAccessToken(result.token);
             navigate("/dashboard");
 
         } catch (error) {
