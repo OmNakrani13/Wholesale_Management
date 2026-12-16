@@ -1,13 +1,66 @@
+import "dotenv/config";
+
 import express from "express";
 import helmet from "helmet";
+import cors from "cors";
+
+import authRoutes from "./routes/auth.routes.js";
 
 const app = express();
 
+
+// ===============================
+// MIDDLEWARE
+// ===============================
+
 app.use(helmet());
-app.listen(3000, () => {
-  console.log("Server is running on port 3000");
-});
+
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL || "http://localhost:5173",
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
+
+app.use(express.json({ limit: "100kb" }));
+
+app.use(express.urlencoded({ extended: true }));
+
 
 app.get("/", (req, res) => {
-  res.send("Hello, World!");
+  res.json({
+    success: true,
+    message: "WholesaleDesk API is running",
+  });
+});
+
+app.use("/api/auth", authRoutes);
+
+
+
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: "Route not found",
+  });
+});
+
+
+app.use((err, req, res, next) => {
+  console.error(err.name);
+
+  res.status(err.status === 400 ? 400 : 500).json({
+    success: false,
+    message: err.status === 400
+      ? "Invalid request body"
+      : "Internal server error",
+  });
+});
+
+
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, () => {
+  console.log(`Server is running on port ${PORT}`);
 });
