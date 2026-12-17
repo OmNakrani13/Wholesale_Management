@@ -32,7 +32,7 @@ import {
     vendorStatusSchema,
 
 } from "../schemas/vendor.schema.js";
-
+import vendorProductRoutes from "./vendorProduct.routes.js";
 
 const router = express.Router();
 
@@ -70,6 +70,13 @@ router.patch(
     "/:id/status",
     validate(vendorStatusSchema),
     updateVendorStatus
+);
+
+router.use(
+
+    "/:id",
+
+    vendorProductRoutes
 );
 
 

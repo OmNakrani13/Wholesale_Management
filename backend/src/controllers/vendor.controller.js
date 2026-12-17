@@ -150,22 +150,64 @@ export const getVendors = async (req, res) => {
         const vendors = await prisma.vendor.findMany({
 
             where: {
+
                 wholesaler_id: wholesaler.id,
+
+            },
+
+            include: {
+
+                _count: {
+
+                    select: {
+
+                        products: {
+
+                            where: {
+
+                                is_active: true,
+
+                                product: {
+
+                                    wholesaler_id: wholesaler.id,
+
+                                },
+
+                            },
+
+                        },
+
+                    },
+
+                },
+
             },
 
             orderBy: {
+
                 created_at: "desc",
+
             },
 
         });
+        const formattedVendors = vendors.map(
 
+            ({ _count, ...vendor }) => ({
+
+                ...vendor,
+
+                total_products: _count.products,
+
+            })
+
+        );
         return res.status(200).json({
 
             success: true,
 
-            total: vendors.length,
+            total: formattedVendors.length,
 
-            vendors: vendors.map(formatVendor),
+            vendors: formattedVendors,
 
         });
 
