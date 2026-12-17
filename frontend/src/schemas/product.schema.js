@@ -44,11 +44,6 @@ export const productSchema = z
       .min(1, "SKU is required")
       .max(40, "SKU is too long"),
 
-    category: z
-      .string()
-      .trim()
-      .max(100, "Category is too long"),
-
     unit: z.enum(UNITS, { error: "Select a unit" }),
 
     selling_price: amount("Selling price"),

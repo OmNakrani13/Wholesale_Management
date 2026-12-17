@@ -1,24 +1,24 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Plus, Search } from "lucide-react";
 
 import ProductTable from "../components/products/ProductTable";
 import ProductModal from "../components/products/ProductModal";
 import Pagination from "../components/Pagination";
 
+import { useAuth } from "../contexts/AuthContext";
+
 const PAGE_SIZE = 15;
 
-// PRD-1001, PRD-1002, ... one more than the highest number used so far.
-const nextProductId = (products) =>
-    `PRD-${products.reduce(
-        (highest, product) => Math.max(highest, Number(product.id.slice(4))),
-        1000
-    ) + 1}`;
+const API_URL = import.meta.env.VITE_API_URL;
 
 
-// The Products page: owns the product list and decides what happens on
-// add / edit / activate / deactivate. The table, pop-up and page buttons
-// are separate components that only display what they are given.
+// ========================================
+// Products Page
+// ========================================
+
 export default function Products() {
+
+    const { accessToken } = useAuth();
 
     const [products, setProducts] = useState([]);
 
@@ -26,13 +26,92 @@ export default function Products() {
 
     const [page, setPage] = useState(1);
 
-    // Which pop-up is open: { type: "add" | "edit" | "view" | "activate" | "deactivate", product }
     const [modal, setModal] = useState(null);
 
+    const [loading, setLoading] = useState(true);
 
-    // ================================
+    const [serverError, setServerError] = useState("");
+
+
+    // ========================================
+    // Fetch Products From Backend
+    // ========================================
+
+    useEffect(() => {
+
+        if (!accessToken) {
+            setProducts([]);
+            setLoading(false);
+            setServerError("Authentication required.");
+            return;
+        }
+
+        const controller = new AbortController();
+
+        const fetchProducts = async () => {
+
+            setLoading(true);
+            setServerError("");
+
+            try {
+
+                const response = await fetch(
+                    `${API_URL}/products`,
+                    {
+                        method: "GET",
+
+                        headers: {
+                            Authorization: `Bearer ${accessToken}`,
+                        },
+
+                        credentials: "include",
+
+                        signal: controller.signal,
+                    }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        result.message ||
+                        "Failed to fetch products."
+                    );
+                }
+
+                if (!controller.signal.aborted) {
+                    setProducts(result.products);
+                }
+
+            } catch (error) {
+
+                if (
+                    error.name !== "AbortError" &&
+                    !controller.signal.aborted
+                ) {
+                    setServerError(error.message);
+                }
+
+            } finally {
+
+                if (!controller.signal.aborted) {
+                    setLoading(false);
+                }
+
+            }
+
+        };
+
+        fetchProducts();
+
+        return () => controller.abort();
+
+    }, [accessToken]);
+
+
+    // ========================================
     // Search and Pagination
-    // ================================
+    // ========================================
 
     const searchTerm = search.trim().toLowerCase();
 
@@ -44,9 +123,11 @@ export default function Products() {
         )
         : products;
 
-    const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+    const totalPages = Math.max(
+        1,
+        Math.ceil(filteredProducts.length / PAGE_SIZE)
+    );
 
-    // Stays valid when the list shrinks (e.g. after searching on page 3).
     const currentPage = Math.min(page, totalPages);
 
     const visibleProducts = filteredProducts.slice(
@@ -55,63 +136,125 @@ export default function Products() {
     );
 
 
-    // ================================
-    // Actions
-    // ================================
+    // ========================================
+    // Modal Actions
+    // ========================================
 
-    const openModal = (type, product = null) => setModal({ type, product });
-
-    const closeModal = () => setModal(null);
-
-    // Gets a product that already passed the form's checks. `editing` is the
-    // product being edited, or null when adding a new one.
-    // Returns an error message if the SKU is taken, otherwise saves it.
-    const handleSave = (data, editing) => {
-
-        if (products.some((product) => product.sku === data.sku && product.id !== editing?.id)) {
-            return "This SKU already exists.";
-        }
-
-        if (editing) {
-            setProducts((previous) =>
-                previous.map((product) =>
-                    product.id === editing.id ? { ...product, ...data } : product
-                )
-            );
-        } else {
-            setProducts((previous) => [
-                { ...data, id: nextProductId(previous), status: "Active" },
-                ...previous,
-            ]);
-
-            // Show the new product at the top of page 1.
-            setSearch("");
-            setPage(1);
-        }
-
-        closeModal();
+    const openModal = (type, product = null) => {
+        setModal({ type, product });
     };
 
-    const handleToggleStatus = (id) => {
+    const closeModal = () => {
+        setModal(null);
+    };
+
+
+    // ========================================
+    // Save Product Returned From Backend
+    // ========================================
+
+    const handleSave = (savedProduct) => {
+
+        setProducts((previous) => {
+
+            const exists = previous.some(
+                (product) =>
+                    product.id === savedProduct.id
+            );
+
+            // Update existing product
+
+            if (exists) {
+
+                return previous.map((product) =>
+                    product.id === savedProduct.id
+                        ? savedProduct
+                        : product
+                );
+
+            }
+
+            // Add newly created product
+
+            return [
+                savedProduct,
+                ...previous,
+            ];
+
+        });
+
+        if (modal?.type === "add") {
+
+            setSearch("");
+            setPage(1);
+
+        }
+
+    };
+
+
+    // ========================================
+    // Activate / Deactivate Product
+    // ========================================
+
+    const handleToggleStatus = async (id, status) => {
+
+        if (!accessToken) {
+            throw new Error("Authentication required.");
+        }
+
+        const response = await fetch(
+            `${API_URL}/products/${id}/status`,
+            {
+                method: "PATCH",
+
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${accessToken}`,
+                },
+
+                credentials: "include",
+
+                body: JSON.stringify({
+                    status,
+                }),
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+
+            throw new Error(
+                result.message ||
+                "Failed to update product status."
+            );
+
+        }
+
+        // Update frontend state with backend response
 
         setProducts((previous) =>
             previous.map((product) =>
                 product.id === id
-                    ? { ...product, status: product.status === "Active" ? "Inactive" : "Active" }
+                    ? result.product
                     : product
             )
         );
 
-        closeModal();
+        return result.product;
+
     };
 
 
-    // ================================
-    // Page
-    // ================================
+    // ========================================
+    // Page UI
+    // ========================================
 
     return (
         <div className="space-y-6">
+
+            {/* Page Header */}
 
             <div className="flex flex-wrap items-center justify-between gap-4">
 
@@ -122,15 +265,37 @@ export default function Products() {
                 <button
                     type="button"
                     onClick={() => openModal("add")}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700"
+                    disabled={loading || !accessToken}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     <Plus size={18} />
+
                     Add Product
+
                 </button>
 
             </div>
 
+
+            {/* Server Error */}
+
+            {serverError && (
+
+                <div
+                    role="alert"
+                    className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-600"
+                >
+                    {serverError}
+                </div>
+
+            )}
+
+
+            {/* Products Section */}
+
             <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+
+                {/* Search Bar */}
 
                 <div className="border-b border-gray-200 p-4">
 
@@ -147,8 +312,10 @@ export default function Products() {
                             aria-label="Search by product name or SKU"
                             placeholder="Search by product name or SKU"
                             onChange={(e) => {
+
                                 setSearch(e.target.value);
                                 setPage(1);
+
                             }}
                             className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                         />
@@ -157,37 +324,70 @@ export default function Products() {
 
                 </div>
 
-                <ProductTable
-                    products={visibleProducts}
-                    emptyMessage={
-                        products.length === 0
-                            ? "No products added yet. Use Add Product to create the first one."
-                            : "No products match your search."
-                    }
-                    onAction={openModal}
-                />
 
-                <Pagination
-                    page={currentPage}
-                    totalPages={totalPages}
-                    pageSize={PAGE_SIZE}
-                    total={filteredProducts.length}
-                    label="products"
-                    onChange={setPage}
-                />
+                {/* Loading State */}
+
+                {loading ? (
+
+                    <div className="p-12 text-center text-sm text-gray-500">
+
+                        Loading products...
+
+                    </div>
+
+                ) : (
+
+                    <>
+
+                        {/* Product Table */}
+
+                        <ProductTable
+                            products={visibleProducts}
+                            emptyMessage={
+                                serverError && products.length === 0
+                                    ? "Unable to load products."
+                                    : products.length === 0
+                                        ? "No products added yet. Use Add Product to create the first one."
+                                        : "No products match your search."
+                            }
+                            onAction={openModal}
+                        />
+
+
+                        {/* Pagination */}
+
+                        <Pagination
+                            page={currentPage}
+                            totalPages={totalPages}
+                            pageSize={PAGE_SIZE}
+                            total={filteredProducts.length}
+                            label="products"
+                            onChange={setPage}
+                        />
+
+                    </>
+
+                )}
 
             </section>
 
+
+            {/* Product Modal */}
+
             {modal && (
+
                 <ProductModal
                     type={modal.type}
                     product={modal.product}
                     onClose={closeModal}
-                    onSave={(data) => handleSave(data, modal.product)}
+                    onSave={handleSave}
                     onToggleStatus={handleToggleStatus}
+                    accessToken={accessToken}
                 />
+
             )}
 
         </div>
     );
+
 }

@@ -13,8 +13,11 @@ frontend/node_modules
 dist
 dist-ssr
 *.local
-*.env
+
+# Environment variables
 .env
+.env.*
+!.env.example
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

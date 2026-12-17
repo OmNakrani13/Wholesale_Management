@@ -7,6 +7,8 @@ import ComingSoon from "../pages/ComingSoon";
 import DashboardLayout from "../layouts/DashboardLayout";
 import GuestRoute from "./GuestRoute";
 import Products from "../pages/Products";
+import Inventory from "../pages/Inventory";
+import Vendors from "../pages/Vendors";
 
 const router = createBrowserRouter([
     {
@@ -44,11 +46,11 @@ const router = createBrowserRouter([
             },
             {
                 path: "/inventory",
-                element: <ComingSoon title="Inventory" />,
+                element: <Inventory title="Inventory" />,
             },
             {
                 path: "/vendors",
-                element: <ComingSoon title="Vendors" />,
+                element: <Vendors title="Vendors" />,
             },
             {
                 path: "/purchase-orders",

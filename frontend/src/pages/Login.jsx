@@ -4,7 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema } from "../schemas/auth.schema";
 import { useNavigate } from "react-router-dom";
-import { setAccessToken } from "../services/api";
+import { useAuth } from "../contexts/AuthContext";
 
 export default function Login() {
 
@@ -12,6 +12,7 @@ export default function Login() {
     const [successMessage, setSuccessMessage] = useState("");
     const API_URL = import.meta.env.VITE_API_URL;
     const navigate = useNavigate();
+    const { login } = useAuth();
     const {
         register,
         handleSubmit,
@@ -72,8 +73,8 @@ export default function Login() {
 
             setSuccessMessage("Login successful");
 
-            // The access token stays in memory; the refresh token arrived as a cookie.
-            setAccessToken(result.token);
+            // Keep the access token in the same context used by authenticated pages.
+            login(result.token, result.user);
             navigate("/dashboard");
 
         } catch (error) {

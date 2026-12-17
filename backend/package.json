@@ -8,6 +8,7 @@
   "type": "module",
   "main": "index.js",
   "scripts": {
+    "prestart": "prisma generate",
     "start": "node src/main.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },

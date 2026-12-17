@@ -12,7 +12,7 @@ datasource db {
   provider = "postgresql"
 }
 
-model User{
+model User {
   id              Int       @id @default(autoincrement())
   name            String
   email           String    @unique
@@ -23,8 +23,8 @@ model User{
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  wholesalers     Wholesaler[]
-  refresh_tokens  RefreshToken[]
+  wholesalers    Wholesaler[]
+  refresh_tokens RefreshToken[]
 
   @@map("users")
 }
@@ -42,7 +42,7 @@ model RefreshToken {
   replaced_by_id Int?
   created_at     DateTime  @default(now())
 
-  user           User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@index([user_id])
   @@index([family_id])
@@ -60,8 +60,65 @@ model Wholesaler {
   created_at    DateTime @default(now())
   updated_at    DateTime @updatedAt
 
-  user          User     @relation(fields: [user_id], references: [id])
+  user     User      @relation(fields: [user_id], references: [id])
+  products Product[]
+  vendors  Vendor[]
 
   @@index([user_id])
   @@map("wholesalers")
+}
+
+enum ProductStatus {
+  Active
+  Inactive
+}
+
+model Product {
+  id            Int           @id @default(autoincrement())
+  wholesaler_id Int
+  sku           String
+  name          String
+  unit          String
+  selling_price Decimal       @db.Decimal(12, 2)
+  mrp           Decimal       @db.Decimal(12, 2)
+  gst_rate      Decimal       @default(0) @db.Decimal(5, 2)
+  min_stock     Int           @default(0)
+  description   String        @default("")
+  status        ProductStatus @default(Active)
+  created_at    DateTime      @default(now())
+  updated_at    DateTime      @updatedAt
+
+  wholesaler Wholesaler @relation(fields: [wholesaler_id], references: [id])
+
+  @@unique([wholesaler_id, sku])
+  @@index([wholesaler_id, status])
+  @@map("products")
+}
+enum VendorStatus {
+  Active
+  Inactive
+}
+
+model Vendor {
+  id             Int          @id @default(autoincrement())
+  wholesaler_id  Int
+
+  vendor_name    String
+  contact_person String
+  phone          String
+  email          String
+  gst_number     String?
+  address        String
+
+  status         VendorStatus @default(Active)
+
+  created_at     DateTime     @default(now())
+  updated_at     DateTime     @updatedAt
+
+  wholesaler Wholesaler @relation(fields: [wholesaler_id], references: [id])
+
+  @@unique([wholesaler_id, gst_number])
+  @@index([wholesaler_id, status])
+  @@index([wholesaler_id, vendor_name])
+  @@map("vendors")
 }
