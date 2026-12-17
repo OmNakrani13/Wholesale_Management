@@ -4,15 +4,26 @@ import Login from "../pages/Login";
 import Register from "../pages/Register";
 import Dashboard from "../pages/Dashboard";
 import ComingSoon from "../pages/ComingSoon";
+
 import DashboardLayout from "../layouts/DashboardLayout";
 import GuestRoute from "./GuestRoute";
+
 import Products from "../pages/Products";
 import Inventory from "../pages/Inventory";
 import Vendors from "../pages/Vendors";
+import VendorDetails from "../pages/VendorDetails";
+import Stores from "../pages/Stores";
+import PurchaseOrders from "../pages/PurchaseOrders";
+import CreatePurchaseOrder from "../pages/CreatePurchaseOrder";
+
 
 const router = createBrowserRouter([
+
+    // ========================================
+    // Guest Routes
+    // ========================================
+
     {
-        // Logged-in users skip these pages and go to the dashboard.
         element: <GuestRoute />,
 
         children: [
@@ -30,44 +41,73 @@ const router = createBrowserRouter([
             },
         ],
     },
+
+
+    // ========================================
+    // Dashboard Routes
+    // ========================================
+
     {
-        // Every page here needs a login and opens inside the dashboard
-        // (sidebar + top bar).
         element: <DashboardLayout />,
 
         children: [
+
             {
                 path: "/dashboard",
                 element: <Dashboard />,
             },
+
+
+            // Inventory Management
+
             {
                 path: "/products",
                 element: <Products />,
             },
             {
                 path: "/inventory",
-                element: <Inventory title="Inventory" />,
+                element: <Inventory />,
             },
+
+
+            // Purchase Management
+
             {
                 path: "/vendors",
-                element: <Vendors title="Vendors" />,
+                element: <Vendors />,
+            },
+            {
+                path: "/vendors/:id",
+                element: <VendorDetails />,
             },
             {
                 path: "/purchase-orders",
-                element: <ComingSoon title="Purchase Orders" />,
+                element: <PurchaseOrders />,
+            },
+            {
+                path: "/purchase-orders/create",
+                element: <CreatePurchaseOrder />,
             },
             {
                 path: "/purchase-planning",
                 element: <ComingSoon title="Purchase Planning" />,
             },
+
+
+            // Sales Management
+
             {
                 path: "/stores",
-                element: <ComingSoon title="Stores" />,
+                element: <Stores />,
             },
             {
                 path: "/store-orders",
                 element: <ComingSoon title="Store Orders" />,
             },
+
+
+            // Reports
+
             {
                 path: "/sales-reports",
                 element: <ComingSoon title="Sales Reports" />,
@@ -76,12 +116,18 @@ const router = createBrowserRouter([
                 path: "/purchase-invoice-reports",
                 element: <ComingSoon title="Purchase Invoice Reports" />,
             },
+
+
+            // Profile
+
             {
                 path: "/profile",
                 element: <ComingSoon title="Profile" />,
             },
+
         ],
     },
+
 ]);
 
 export default router;

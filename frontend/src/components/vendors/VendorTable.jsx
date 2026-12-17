@@ -1,4 +1,5 @@
-import { Eye, Pencil, Power } from "lucide-react";
+import { Eye, Pencil, Power, ArrowRight } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 const COLUMNS = [
     "Vendor ID",
@@ -15,6 +16,7 @@ export default function VendorTable({
     vendors,
     onAction,
 }) {
+    const navigate = useNavigate();
     return (
         <div className="overflow-x-auto">
 
@@ -177,6 +179,17 @@ export default function VendorTable({
                                                 }`}
                                             >
                                                 <Power size={16} />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                title="View Details"
+                                                aria-label="View vendor details"
+                                                onClick={() =>
+                                                    navigate(`/vendors/${vendor.id}`)
+                                                }
+                                                className="cursor-pointer rounded-md pl-5 text-blue-600 transition-colors hover:bg-blue-50 hover:text-blue-800"
+                                            >
+                                                <ArrowRight size={16} />
                                             </button>
 
                                         </div>

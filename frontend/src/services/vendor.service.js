@@ -146,3 +146,23 @@ export const updateVendorStatus = (
     );
 
 };
+
+export const getVendorProducts = (
+
+    vendorId,
+
+    accessToken,
+
+    signal
+
+) =>
+
+    request(
+
+        `/vendors/${vendorId}/products`,
+
+        accessToken,
+
+        { signal }
+
+    );
