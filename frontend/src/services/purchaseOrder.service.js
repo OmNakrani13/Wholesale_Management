@@ -1,96 +1,82 @@
-const API_URL = import.meta.env.VITE_API_URL;
+import { apiFetch } from "./api.js";
 
+// ========================================
+// Common API Request
+// ========================================
 
-const request = async (
-    endpoint,
-    accessToken,
-    options = {}
-) => {
-
-    if (!accessToken) {
-        throw new Error("Authentication required.");
-    }
-
-    const response = await fetch(`${API_URL}${endpoint}`, {
-
+const request = async (endpoint, options = {}) => {
+    const response = await apiFetch(endpoint, {
         ...options,
-
         headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${accessToken}`,
             ...options.headers,
         },
-
-        credentials: "include",
-
     });
 
     const result = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-
         const error = new Error(
-            result.message || `Request failed (${response.status})`
+            result.message || "Request failed"
         );
 
         error.status = response.status;
         error.errors = result.errors;
 
         throw error;
-
     }
 
     return result;
-
 };
 
 
-// Get all purchase orders
+// ========================================
+// Get All Purchase Orders
+// ========================================
 
-export const getPurchaseOrders = (token, signal) =>
-
-    request("/purchase-orders", token, { signal });
-
-
-// Get purchase order details
-
-export const getPurchaseOrderById = (id, token, signal) =>
-
-    request(`/purchase-orders/${id}`, token, { signal });
-
-
-// Create purchase order
-
-export const createPurchaseOrder = (data, token) =>
-
-    request("/purchase-orders", token, {
-
-        method: "POST",
-
-        body: JSON.stringify(data),
-
+export const getPurchaseOrders = (signal) =>
+    request("/purchase-orders", {
+        signal,
     });
 
 
-// Cancel purchase order
+// ========================================
+// Get Purchase Order Details
+// ========================================
 
-export const cancelPurchaseOrder = (id, token) =>
+export const getPurchaseOrderById = (id, signal) =>
+    request(`/purchase-orders/${id}`, {
+        signal,
+    });
 
-    request(`/purchase-orders/${id}/cancel`, token, {
 
+// ========================================
+// Create Purchase Order
+// ========================================
+
+export const createPurchaseOrder = (data) =>
+    request("/purchase-orders", {
+        method: "POST",
+        body: JSON.stringify(data),
+    });
+
+
+// ========================================
+// Cancel Purchase Order
+// ========================================
+
+export const cancelPurchaseOrder = (id) =>
+    request(`/purchase-orders/${id}/cancel`, {
         method: "PATCH",
-
     });
 
 
-// Receive purchase order products
+// ========================================
+// Receive Purchase Order Products
+// ========================================
 
-export const receivePurchaseOrder = (id, data, token) =>
-
-    request(`/purchase-orders/${id}/receive`, token, {
-
+export const receivePurchaseOrder = (id, data) =>
+    request(`/purchase-orders/${id}/receive`, {
         method: "POST",
-
         body: JSON.stringify(data),
-
     });

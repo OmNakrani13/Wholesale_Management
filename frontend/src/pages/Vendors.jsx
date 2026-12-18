@@ -1,7 +1,4 @@
-import {
-    useEffect,
-    useState,
-} from "react";
+import { useEffect, useState } from "react";
 
 import {
     Plus,
@@ -29,14 +26,12 @@ const PAGE_SIZE = 15;
 
 export default function Vendors() {
 
-    const {
+    const { loading: authLoading } = useAuth();
 
-        accessToken,
 
-        loading: authLoading,
-
-    } = useAuth();
-
+    // ========================================
+    // States
+    // ========================================
 
     const [vendors, setVendors] = useState([]);
 
@@ -66,24 +61,7 @@ export default function Vendors() {
 
         if (authLoading) return;
 
-
-        if (!accessToken) {
-
-            setVendors([]);
-
-            setModal(null);
-
-            setLoading(false);
-
-            setServerError("Authentication required.");
-
-            return;
-
-        }
-
-
-        let active = true;
-
+        const controller = new AbortController();
 
         const fetchVendors = async () => {
 
@@ -94,35 +72,38 @@ export default function Vendors() {
             try {
 
                 const result = await getVendors(
-                    accessToken
+                    controller.signal
                 );
 
+                if (controller.signal.aborted) return;
 
-                if (!active) return;
-
-
-                if (!Array.isArray(result.vendors)) {
+                if (!Array.isArray(result?.vendors)) {
 
                     throw new Error(
-                        "Invalid vendors response from server."
+                        "Invalid vendor response"
                     );
 
                 }
-
 
                 setVendors(result.vendors);
 
             } catch (error) {
 
-                if (active) {
-
-                    setServerError(error.message);
-
+                if (
+                    controller.signal.aborted ||
+                    error.name === "AbortError"
+                ) {
+                    return;
                 }
+
+                setServerError(
+                    error.message ||
+                    "Failed to fetch vendors"
+                );
 
             } finally {
 
-                if (active) {
+                if (!controller.signal.aborted) {
 
                     setLoading(false);
 
@@ -132,21 +113,11 @@ export default function Vendors() {
 
         };
 
-
         fetchVendors();
 
+        return () => controller.abort();
 
-        return () => {
-
-            active = false;
-
-        };
-
-    }, [
-        accessToken,
-        authLoading,
-        refreshKey,
-    ]);
+    }, [authLoading, refreshKey]);
 
 
     // ========================================
@@ -154,7 +125,6 @@ export default function Vendors() {
     // ========================================
 
     const query = search.trim().toLowerCase();
-
 
     const filteredVendors = vendors.filter((vendor) => {
 
@@ -322,6 +292,10 @@ export default function Vendors() {
     };
 
 
+    // ========================================
+    // Main UI
+    // ========================================
+
     return (
 
         <div className="space-y-6 p-4 sm:p-6">
@@ -334,11 +308,15 @@ export default function Vendors() {
                 <div>
 
                     <h1 className="text-2xl font-bold text-gray-900">
+
                         Vendors
+
                     </h1>
 
                     <p className="mt-1 text-sm text-gray-500">
+
                         Manage your suppliers and vendor relationships.
+
                     </p>
 
                 </div>
@@ -346,10 +324,13 @@ export default function Vendors() {
 
                 <div className="flex items-center gap-3">
 
+
+                    {/* Refresh Button */}
+
                     <button
                         type="button"
                         onClick={refreshVendors}
-                        disabled={loading || !accessToken}
+                        disabled={loading || authLoading}
                         className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
                     >
 
@@ -367,14 +348,12 @@ export default function Vendors() {
                     </button>
 
 
+                    {/* Add Vendor Button */}
+
                     <button
                         type="button"
                         onClick={() => openModal("add")}
-                        disabled={
-                            loading ||
-                            authLoading ||
-                            !accessToken
-                        }
+                        disabled={loading || authLoading}
                         className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                     >
 
@@ -414,6 +393,9 @@ export default function Vendors() {
 
                 <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 p-5">
 
+
+                    {/* Search Input */}
+
                     <div className="relative w-full sm:max-w-sm">
 
                         <Search
@@ -439,6 +421,8 @@ export default function Vendors() {
                     </div>
 
 
+                    {/* Status Filter */}
+
                     <select
                         value={statusFilter}
                         onChange={(e) => {
@@ -452,15 +436,21 @@ export default function Vendors() {
                     >
 
                         <option value="all">
+
                             All Status
+
                         </option>
 
                         <option value="Active">
+
                             Active
+
                         </option>
 
                         <option value="Inactive">
+
                             Inactive
+
                         </option>
 
                     </select>
@@ -482,6 +472,7 @@ export default function Vendors() {
 
                     <>
 
+
                         {/* Vendor Table */}
 
                         <VendorTable
@@ -501,7 +492,9 @@ export default function Vendors() {
                                 <strong>
 
                                     {filteredVendors.length === 0
+
                                         ? 0
+
                                         : (currentPage - 1) *
                                             PAGE_SIZE + 1}
 
@@ -517,7 +510,9 @@ export default function Vendors() {
                                 {" "}of{" "}
 
                                 <strong>
+
                                     {filteredVendors.length}
+
                                 </strong>
 
                                 {" "}vendors
@@ -527,8 +522,12 @@ export default function Vendors() {
 
                             <div className="flex items-center gap-2">
 
+
+                                {/* Previous Page */}
+
                                 <button
                                     type="button"
+                                    aria-label="Previous page"
                                     disabled={currentPage === 1}
                                     onClick={() =>
                                         setPage(currentPage - 1)
@@ -541,6 +540,8 @@ export default function Vendors() {
                                 </button>
 
 
+                                {/* Current Page */}
+
                                 <span className="px-2 text-sm font-medium">
 
                                     {currentPage} / {totalPages}
@@ -548,8 +549,11 @@ export default function Vendors() {
                                 </span>
 
 
+                                {/* Next Page */}
+
                                 <button
                                     type="button"
+                                    aria-label="Next page"
                                     disabled={
                                         currentPage >= totalPages
                                     }
@@ -582,7 +586,6 @@ export default function Vendors() {
                     key={`${modal.type}-${modal.vendor?.id ?? "new"}`}
                     type={modal.type}
                     vendor={modal.vendor}
-                    accessToken={accessToken}
                     onClose={closeModal}
                     onSave={handleSave}
                 />

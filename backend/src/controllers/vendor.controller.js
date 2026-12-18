@@ -10,7 +10,7 @@ const getWholesaler = async (userId) => {
     const wholesalers = await prisma.wholesaler.findMany({
 
         where: {
-            user_id: userId,
+            id: userId,
         },
 
         select: {

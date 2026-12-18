@@ -241,41 +241,30 @@ function VendorProductForm({
     // Submit Vendor Product
 
     const onSubmit = async (data) => {
-
         clearErrors("root");
-
         onBusy(true);
 
         try {
-
             let result;
 
             if (isEdit) {
-
                 result = await updateVendorProduct(
                     vendorId,
                     vendorProduct.id,
                     {
                         purchase_price: data.purchase_price,
-                    },
-                    accessToken
+                    }
                 );
-
             } else {
-
                 result = await addVendorProduct(
                     vendorId,
-                    data,
-                    accessToken
+                    data
                 );
-
             }
-
 
             if (!result.vendor_product) {
                 throw new Error("Invalid server response.");
             }
-
 
             await onSuccess(
                 type,
@@ -285,25 +274,18 @@ function VendorProductForm({
             onClose();
 
         } catch (error) {
-
             if (Array.isArray(error.errors)) {
-
                 error.errors.forEach((issue) => {
-
                     if (
                         ["product_id", "purchase_price"]
                             .includes(issue.field)
                     ) {
-
                         setError(issue.field, {
                             type: "server",
                             message: issue.message,
                         });
-
                     }
-
                 });
-
             }
 
             setError("root", {
@@ -313,11 +295,8 @@ function VendorProductForm({
             });
 
         } finally {
-
             onBusy(false);
-
         }
-
     };
 
 
@@ -523,19 +502,14 @@ function RemoveConfirm({
 
 
     const handleRemove = async () => {
-
         setIsSubmitting(true);
-
         setServerError("");
-
         onBusy(true);
 
         try {
-
             await removeVendorProduct(
                 vendorId,
-                vendorProduct.id,
-                accessToken
+                vendorProduct.id
             );
 
             await onSuccess(
@@ -546,20 +520,15 @@ function RemoveConfirm({
             onClose();
 
         } catch (error) {
-
             setServerError(
                 error.message ||
                 "Failed to remove product."
             );
 
         } finally {
-
             setIsSubmitting(false);
-
             onBusy(false);
-
         }
-
     };
 
 

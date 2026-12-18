@@ -1,7 +1,4 @@
-import {
-    useEffect,
-    useState,
-} from "react";
+import { useEffect, useState } from "react";
 
 import {
     Plus,
@@ -14,7 +11,6 @@ import {
 import { useAuth } from "../contexts/AuthContext";
 
 import StoreTable from "../components/stores/StoreTable";
-
 import StoreModal from "../components/stores/StoreModal";
 
 import { getStores } from "../services/store.service";
@@ -29,11 +25,12 @@ const PAGE_SIZE = 10;
 
 export default function Stores() {
 
-    const {
-        accessToken,
-        loading: authLoading,
-    } = useAuth();
+    const { loading: authLoading } = useAuth();
 
+
+    // ========================================
+    // States
+    // ========================================
 
     const [stores, setStores] = useState([]);
 
@@ -58,95 +55,58 @@ export default function Stores() {
 
         if (authLoading) return;
 
-
-        if (!accessToken) {
-
-            setStores([]);
-
-            setModal(null);
-
-            setLoading(false);
-
-            setServerError("Authentication required.");
-
-            return;
-
-        }
-
-
         const controller = new AbortController();
-
-        let active = true;
-
 
         const fetchStores = async () => {
 
-            setLoading(true);
-
-            setServerError("");
-
             try {
 
+                setLoading(true);
+                setServerError("");
+
                 const result = await getStores(
-                    accessToken,
                     controller.signal
                 );
 
-
-                if (!active) return;
-
+                if (controller.signal.aborted) return;
 
                 if (!Array.isArray(result.stores)) {
-
                     throw new Error(
-                        "Invalid stores response from server."
+                        "Invalid server response."
                     );
-
                 }
-
 
                 setStores(result.stores);
 
             } catch (error) {
 
                 if (
-                    active &&
+                    !controller.signal.aborted &&
                     error.name !== "AbortError"
                 ) {
 
-                    setServerError(error.message);
+                    setServerError(
+                        error.message ||
+                        "Failed to fetch stores."
+                    );
 
                 }
 
             } finally {
 
-                if (active) {
-
+                if (!controller.signal.aborted) {
                     setLoading(false);
-
                 }
 
             }
 
         };
 
-
         fetchStores();
 
+        return () => controller.abort();
 
-        return () => {
-
-            active = false;
-
-            controller.abort();
-
-        };
-
-    }, [
-        accessToken,
-        authLoading,
-        refreshKey,
-    ]);
+    }, [authLoading, refreshKey]);
 
 
     // ========================================
@@ -154,7 +114,6 @@ export default function Stores() {
     // ========================================
 
     const query = search.trim().toLowerCase();
-
 
     const filteredStores = stores.filter((store) => {
 
@@ -221,11 +180,8 @@ export default function Stores() {
     ) => {
 
         setModal({
-
             type,
-
             store,
-
         });
 
     };
@@ -258,6 +214,8 @@ export default function Stores() {
             );
 
 
+            // Update Existing Store
+
             if (exists) {
 
                 return previous.map((store) =>
@@ -275,6 +233,8 @@ export default function Stores() {
 
             }
 
+
+            // Add New Store
 
             return [
 
@@ -311,6 +271,10 @@ export default function Stores() {
     };
 
 
+    // ========================================
+    // Main UI
+    // ========================================
+
     return (
 
         <div className="space-y-6 p-4 sm:p-6">
@@ -344,8 +308,7 @@ export default function Stores() {
                         type="button"
                         disabled={
                             loading ||
-                            authLoading ||
-                            !accessToken
+                            authLoading
                         }
                         onClick={refreshStores}
                         className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
@@ -371,8 +334,7 @@ export default function Stores() {
                         type="button"
                         disabled={
                             loading ||
-                            authLoading ||
-                            !accessToken
+                            authLoading
                         }
                         onClick={() => openModal("add")}
                         className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
@@ -474,9 +436,11 @@ export default function Stores() {
                                 <strong>
 
                                     {filteredStores.length === 0
+
                                         ? 0
+
                                         : (currentPage - 1) *
-                                            PAGE_SIZE + 1}
+                                        PAGE_SIZE + 1}
 
                                     –
 
@@ -502,6 +466,8 @@ export default function Stores() {
 
                             <div className="flex items-center gap-2">
 
+                                {/* Previous Page */}
+
                                 <button
                                     type="button"
                                     aria-label="Previous page"
@@ -517,12 +483,16 @@ export default function Stores() {
                                 </button>
 
 
+                                {/* Current Page */}
+
                                 <span className="px-2 text-sm font-medium">
 
                                     {currentPage} / {totalPages}
 
                                 </span>
 
+
+                                {/* Next Page */}
 
                                 <button
                                     type="button"
@@ -559,7 +529,6 @@ export default function Stores() {
                     key={`${modal.type}-${modal.store?.id ?? "new"}`}
                     type={modal.type}
                     store={modal.store}
-                    accessToken={accessToken}
                     onClose={closeModal}
                     onSave={handleSave}
                 />

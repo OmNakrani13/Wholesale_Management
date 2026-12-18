@@ -6,9 +6,12 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 
 import authRoutes from "./routes/auth.routes.js";
+import profileRoutes from "./routes/profile.routes.js";
 import productRoutes from "./routes/product.routes.js";
 import vendorRoutes from "./routes/vendor.routes.js";
 import storeRoutes from "./routes/store.routes.js";
+import inventoryRoutes from "./routes/inventory.routes.js";
+import purchaseOrderRoutes from "./routes/purchaseOrder.routes.js";
 
 const app = express();
 
@@ -44,9 +47,12 @@ app.get("/", (req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
+app.use("/api/profile", profileRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/vendors", vendorRoutes);
 app.use("/api/stores", storeRoutes);
+app.use("/api/inventory", inventoryRoutes);
+app.use("/api/purchase-orders", purchaseOrderRoutes);
 
 
 

@@ -29,7 +29,7 @@ const navigation = [
         ],
     },
     {
-        title: "Inventory Management",
+        title: "Master Modules",
         items: [
             {
                 name: "Products",
@@ -41,16 +41,21 @@ const navigation = [
                 path: "/inventory",
                 icon: Layers,
             },
-        ],
-    },
-    {
-        title: "Purchase Management",
-        items: [
             {
                 name: "Vendors",
                 path: "/vendors",
                 icon: Truck,
             },
+            {
+                name: "Stores",
+                path: "/stores",
+                icon: Store,
+            },
+        ],
+    },
+    {
+        title: "Purchase Management",
+        items: [
             {
                 name: "Purchase Orders",
                 path: "/purchase-orders",
@@ -66,11 +71,6 @@ const navigation = [
     {
         title: "Sales Management",
         items: [
-            {
-                name: "Stores",
-                path: "/stores",
-                icon: Store,
-            },
             {
                 name: "Store Orders",
                 path: "/store-orders",

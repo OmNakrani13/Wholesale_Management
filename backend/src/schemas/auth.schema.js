@@ -8,12 +8,6 @@ export const registerSchema = z
       .min(3, "Business name is required")
       .max(100),
 
-    name: z
-      .string()
-      .trim()
-      .min(2, "Owner name is required")
-      .max(100),
-
     email: z
       .string()
       .trim()

@@ -1,52 +1,32 @@
-const API_URL = import.meta.env.VITE_API_URL;
-
+import { apiFetch } from "./api.js";
 
 // ========================================
 // Common API Request
 // ========================================
 
-const request = async (
-    endpoint,
-    accessToken,
-    options = {}
-) => {
-
-    if (!accessToken) {
-        throw new Error("Authentication required.");
-    }
-
-    const response = await fetch(
-        `${API_URL}${endpoint}`,
-        {
-            ...options,
-
-            headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${accessToken}`,
-                ...options.headers,
-            },
-
-            credentials: "include",
-        }
-    );
+const request = async (endpoint, options = {}) => {
+    const response = await apiFetch(endpoint, {
+        ...options,
+        headers: {
+            "Content-Type": "application/json",
+            ...options.headers,
+        },
+    });
 
     const result = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-
         const error = new Error(
-            result.message || `Request failed (${response.status})`
+            result.message || "Request failed"
         );
 
         error.status = response.status;
         error.errors = result.errors;
 
         throw error;
-
     }
 
     return result;
-
 };
 
 
@@ -54,115 +34,65 @@ const request = async (
 // Get All Vendors
 // ========================================
 
-export const getVendors = (accessToken) => {
-
-    return request(
-        "/vendors",
-        accessToken
-    );
-
-};
+export const getVendors = (signal) =>
+    request("/vendors", {
+        method: "GET",
+        signal,
+    });
 
 
 // ========================================
 // Get Individual Vendor
 // ========================================
 
-export const getVendorById = (
-    vendorId,
-    accessToken
-) => {
-
-    return request(
-        `/vendors/${vendorId}`,
-        accessToken
-    );
-
-};
+export const getVendorById = (vendorId, signal) =>
+    request(`/vendors/${vendorId}`, {
+        method: "GET",
+        signal,
+    });
 
 
 // ========================================
 // Create Vendor
 // ========================================
 
-export const createVendor = (
-    data,
-    accessToken
-) => {
-
-    return request(
-        "/vendors",
-        accessToken,
-        {
-            method: "POST",
-            body: JSON.stringify(data),
-        }
-    );
-
-};
+export const createVendor = (data) =>
+    request("/vendors", {
+        method: "POST",
+        body: JSON.stringify(data),
+    });
 
 
 // ========================================
 // Update Vendor
 // ========================================
 
-export const updateVendor = (
-    vendorId,
-    data,
-    accessToken
-) => {
-
-    return request(
-        `/vendors/${vendorId}`,
-        accessToken,
-        {
-            method: "PATCH",
-            body: JSON.stringify(data),
-        }
-    );
-
-};
+export const updateVendor = (vendorId, data) =>
+    request(`/vendors/${vendorId}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+    });
 
 
 // ========================================
 // Update Vendor Status
 // ========================================
 
-export const updateVendorStatus = (
-    vendorId,
-    status,
-    accessToken
-) => {
+export const updateVendorStatus = (vendorId, status) =>
+    request(`/vendors/${vendorId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({
+            status,
+        }),
+    });
 
-    return request(
-        `/vendors/${vendorId}/status`,
-        accessToken,
-        {
-            method: "PATCH",
-            body: JSON.stringify({
-                status,
-            }),
-        }
-    );
 
-};
+// ========================================
+// Get Vendor Products
+// ========================================
 
-export const getVendorProducts = (
-
-    vendorId,
-
-    accessToken,
-
-    signal
-
-) =>
-
-    request(
-
-        `/vendors/${vendorId}/products`,
-
-        accessToken,
-
-        { signal }
-
-    );
+export const getVendorProducts = (vendorId, signal) =>
+    request(`/vendors/${vendorId}/products`, {
+        method: "GET",
+        signal,
+    });

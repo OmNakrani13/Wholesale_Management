@@ -19,14 +19,16 @@ import {
   revokeRefreshToken,
 } from "../services/refreshToken.service.js";
 
-const userSelect = {
+const wholesalerSelect = {
   id: true,
-  name: true,
+  business_name: true,
   email: true,
   phone: true,
   address: true,
+  gst_number: true,
   last_login_at: true,
-  wholesalers: true,
+  created_at: true,
+  updated_at: true,
 };
 
 // Access token in the response body, refresh token in an httpOnly cookie.
@@ -44,7 +46,6 @@ export const register = async (req, res) => {
 
     const {
       business_name,
-      name,
       email,
       phone,
       gst_number,
@@ -52,11 +53,11 @@ export const register = async (req, res) => {
       password,
     } = req.body;
 
-    const existingUser = await prisma.user.findUnique({
+    const existingEmail = await prisma.wholesaler.findUnique({
       where: { email },
     });
 
-    if (existingUser) {
+    if (existingEmail) {
       return res.status(409).json({
         success: false,
         message: "Email already registered",
@@ -77,43 +78,25 @@ export const register = async (req, res) => {
 
     const hashedPassword = await hashPassword(password);
 
-    // Create user and wholesaler together
-    const user = await prisma.user.create({
+    const wholesaler = await prisma.wholesaler.create({
       data: {
-        name,
+        business_name,
         email,
         phone,
+        gst_number,
         address,
         hashed_password: hashedPassword,
-
-        wholesalers: {
-          create: {
-            business_name,
-            email,
-            phone,
-            gst_number,
-            address,
-          },
-        },
       },
-
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        phone: true,
-        address: true,
-        wholesalers: true,
-      },
+      select: wholesalerSelect,
     });
 
-    const token = await startSession(res, user.id);
+    const token = await startSession(res, wholesaler.id);
 
     return res.status(201).json({
       success: true,
       message: "Registration successful",
       token,
-      user,
+      user: wholesaler,
     });
 
   } catch (error) {
@@ -144,16 +127,12 @@ export const login = async (req, res) => {
 
     const { email, password, remember_me } = req.body;
 
-    // Find user
-    const user = await prisma.user.findUnique({
+    // Find wholesaler
+    const wholesaler = await prisma.wholesaler.findUnique({
       where: { email },
-
-      include: {
-        wholesalers: true,
-      },
     });
 
-    if (!user) {
+    if (!wholesaler) {
       return res.status(401).json({
         success: false,
         message: "Invalid email or password",
@@ -163,7 +142,7 @@ export const login = async (req, res) => {
     // Verify password
     const isPasswordValid = await comparePassword(
       password,
-      user.hashed_password
+      wholesaler.hashed_password
     );
 
     if (!isPasswordValid) {
@@ -174,25 +153,25 @@ export const login = async (req, res) => {
     }
 
     // Update last login time
-    await prisma.user.update({
+    await prisma.wholesaler.update({
       where: {
-        id: user.id,
+        id: wholesaler.id,
       },
       data: {
         last_login_at: new Date(),
       },
     });
 
-    const token = await startSession(res, user.id, remember_me);
+    const token = await startSession(res, wholesaler.id, remember_me);
 
     // Remove hashed password from response
-    const { hashed_password, ...safeUser } = user;
+    const { hashed_password, ...safeWholesaler } = wholesaler;
 
     return res.status(200).json({
       success: true,
       message: "Login successful",
       token,
-      user: safeUser,
+      user: safeWholesaler,
     });
 
   } catch (error) {
@@ -214,24 +193,24 @@ export const login = async (req, res) => {
 export const getMe = async (req, res) => {
   try {
 
-    const user = await prisma.user.findUnique({
+    const wholesaler = await prisma.wholesaler.findUnique({
       where: {
         id: req.user.userId,
       },
 
-      select: userSelect,
+      select: wholesalerSelect,
     });
 
-    if (!user) {
+    if (!wholesaler) {
       return res.status(404).json({
         success: false,
-        message: "User not found",
+        message: "Business account not found",
       });
     }
 
     return res.status(200).json({
       success: true,
-      user,
+      user: wholesaler,
     });
 
   } catch (error) {
@@ -263,10 +242,10 @@ export const refresh = async (req, res) => {
 
     const user =
       result.status === "rotated" || result.status === "concurrent"
-        ? await prisma.user.findUnique({
-            where: { id: result.userId },
-            select: userSelect,
-          })
+        ? await prisma.wholesaler.findUnique({
+          where: { id: result.userId },
+          select: wholesalerSelect,
+        })
         : null;
 
     if (!user) {

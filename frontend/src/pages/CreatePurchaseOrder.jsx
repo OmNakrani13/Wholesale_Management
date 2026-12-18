@@ -22,13 +22,13 @@ import { ArrowLeft } from "lucide-react";
 
 import { useAuth } from "../contexts/AuthContext";
 
+import {
+    getVendors,
+} from "../services/vendor.service";
 
 import {
-
-    getVendors,
     getVendorProducts,
-
-} from "../services/vendor.service";
+} from "../services/vendorProduct.service";
 
 
 import {
@@ -57,6 +57,7 @@ import {
 import PurchaseOrderItems from "../components/purchaseOrders/PurchaseOrderItems";
 
 import PurchaseOrderSummary from "../components/purchaseOrders/PurchaseOrderSummary";
+
 
 
 const INPUT_CLASS =
@@ -265,6 +266,8 @@ export default function CreatePurchaseOrder() {
 
         if (authLoading) return;
 
+        const controller = new AbortController();
+        
         if (!accessToken) {
 
             setVendors([]);
@@ -290,7 +293,7 @@ export default function CreatePurchaseOrder() {
             try {
 
                 const result = await getVendors(
-                    accessToken
+                    controller.signal
                 );
 
 
@@ -394,8 +397,6 @@ export default function CreatePurchaseOrder() {
                 const result = await getVendorProducts(
 
                     vendorId,
-
-                    accessToken,
 
                     controller.signal
 
@@ -660,9 +661,7 @@ export default function CreatePurchaseOrder() {
 
             const result = await createPurchaseOrder(
 
-                payload,
-
-                accessToken
+                payload
 
             );
 

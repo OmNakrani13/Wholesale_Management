@@ -72,11 +72,11 @@ function InventoryPagination({
 
             </p>
 
-
             <div className="flex items-center gap-2">
 
                 <button
                     type="button"
+                    aria-label="Previous page"
                     disabled={page === 1}
                     onClick={() => onChange(page - 1)}
                     className="cursor-pointer rounded-lg border p-2 disabled:cursor-not-allowed disabled:opacity-40"
@@ -90,6 +90,7 @@ function InventoryPagination({
 
                 <button
                     type="button"
+                    aria-label="Next page"
                     disabled={page >= totalPages}
                     onClick={() => onChange(page + 1)}
                     className="cursor-pointer rounded-lg border p-2 disabled:cursor-not-allowed disabled:opacity-40"
@@ -112,11 +113,12 @@ function InventoryPagination({
 
 export default function Inventory() {
 
-    const {
-        accessToken,
-        loading: authLoading,
-    } = useAuth();
+    const { loading: authLoading } = useAuth();
 
+
+    // ========================================
+    // States
+    // ========================================
 
     const [summary, setSummary] = useState(
         INITIAL_SUMMARY
@@ -140,7 +142,7 @@ export default function Inventory() {
 
     const [loading, setLoading] = useState(true);
 
-    const [movementLoading, setMovementLoading] = useState(false);
+    const [movementLoading, setMovementLoading] = useState(true);
 
     const [serverError, setServerError] = useState("");
 
@@ -159,18 +161,8 @@ export default function Inventory() {
 
         if (authLoading) return;
 
-        if (!accessToken) {
+        const controller = new AbortController();
 
-            setInventory([]);
-            setSummary(INITIAL_SUMMARY);
-            setLoading(false);
-            setServerError("Authentication required.");
-
-            return;
-
-        }
-
-        let active = true;
 
         const fetchInventory = async () => {
 
@@ -185,41 +177,73 @@ export default function Inventory() {
                     inventoryResult,
                 ] = await Promise.all([
 
-                    getInventorySummary(accessToken),
+                    getInventorySummary(controller.signal),
 
-                    getInventory(accessToken),
+                    getInventory(controller.signal),
 
                 ]);
 
-                if (!active) return;
+
+                if (controller.signal.aborted) return;
+
+
+                // Validate API Response
+
+                if (
+                    !summaryResult?.summary ||
+                    !Array.isArray(inventoryResult?.inventory)
+                ) {
+
+                    throw new Error(
+                        "Invalid inventory response"
+                    );
+
+                }
+
 
                 setSummary(summaryResult.summary);
 
                 setInventory(inventoryResult.inventory);
 
+
             } catch (error) {
 
-                if (active) {
-                    setServerError(error.message);
+                if (
+                    controller.signal.aborted ||
+                    error.name === "AbortError"
+                ) {
+                    return;
                 }
+
+
+                setServerError(
+                    error.message || "Failed to fetch inventory"
+                );
+
 
             } finally {
 
-                if (active) {
+                if (!controller.signal.aborted) {
+
                     setLoading(false);
+
                 }
 
             }
 
         };
 
+
         fetchInventory();
 
+
         return () => {
-            active = false;
+
+            controller.abort();
+
         };
 
-    }, [accessToken, authLoading, refreshKey]);
+    }, [authLoading, refreshKey]);
 
 
     // ========================================
@@ -230,11 +254,14 @@ export default function Inventory() {
 
         if (
             authLoading ||
-            !accessToken ||
             activeTab !== "movements"
-        ) return;
+        ) {
+            return;
+        }
 
-        let active = true;
+
+        const controller = new AbortController();
+
 
         const fetchMovements = async () => {
 
@@ -242,47 +269,105 @@ export default function Inventory() {
 
             setMovementError("");
 
+
             try {
 
                 const result = await getStockMovements(
-                    accessToken,
+
                     movementPage,
-                    MOVEMENT_PAGE_SIZE
+
+                    MOVEMENT_PAGE_SIZE,
+
+                    controller.signal
+
                 );
 
-                if (!active) return;
+
+                if (controller.signal.aborted) return;
+
+
+                // Validate API Response
+
+                const total = Number(
+                    result?.pagination?.total ?? result?.total
+                );
+
+
+                if (
+                    !Array.isArray(result?.movements) ||
+                    !Number.isSafeInteger(total) ||
+                    total < 0
+                ) {
+
+                    throw new Error(
+                        "Invalid stock movement response"
+                    );
+
+                }
+
+
+                const totalPages = Math.max(
+                    1,
+                    Math.ceil(total / MOVEMENT_PAGE_SIZE)
+                );
+
+
+                // Correct page if total records have changed
+
+                if (movementPage > totalPages) {
+
+                    setMovementPage(totalPages);
+
+                    return;
+
+                }
+
 
                 setMovements(result.movements);
 
-                setMovementTotal(
-                    result.pagination.total
-                );
+                setMovementTotal(total);
+
 
             } catch (error) {
 
-                if (active) {
-                    setMovementError(error.message);
+                if (
+                    controller.signal.aborted ||
+                    error.name === "AbortError"
+                ) {
+                    return;
                 }
+
+
+                setMovementError(
+                    error.message ||
+                    "Failed to fetch stock movements"
+                );
+
 
             } finally {
 
-                if (active) {
+                if (!controller.signal.aborted) {
+
                     setMovementLoading(false);
+
                 }
 
             }
 
         };
 
+
         fetchMovements();
 
+
         return () => {
-            active = false;
+
+            controller.abort();
+
         };
 
     }, [
         activeTab,
-        accessToken,
         authLoading,
         movementPage,
         refreshKey,
@@ -295,27 +380,37 @@ export default function Inventory() {
 
     const query = search.trim().toLowerCase();
 
+
     const filteredInventory = inventory.filter((item) => {
 
         const matchesSearch =
 
-            item.name.toLowerCase().includes(query) ||
+            String(item.name ?? "")
+                .toLowerCase()
+                .includes(query) ||
 
-            item.sku.toLowerCase().includes(query);
+            String(item.sku ?? "")
+                .toLowerCase()
+                .includes(query);
+
 
         const stock = Number(item.available_stock);
 
         const minStock = Number(item.min_stock);
 
+
         let matchesStock = true;
+
 
         if (stockFilter === "in_stock") {
 
-            matchesStock = stock > minStock && stock > 0;
+            matchesStock =
+                stock > minStock && stock > 0;
 
         } else if (stockFilter === "low_stock") {
 
-            matchesStock = stock > 0 && stock <= minStock;
+            matchesStock =
+                stock > 0 && stock <= minStock;
 
         } else if (stockFilter === "out_of_stock") {
 
@@ -323,18 +418,27 @@ export default function Inventory() {
 
         }
 
+
         return matchesSearch && matchesStock;
 
     });
 
 
+    // ========================================
+    // Inventory Pagination
+    // ========================================
+
     const currentPage = Math.min(
+
         page,
+
         Math.max(
             1,
             Math.ceil(filteredInventory.length / PAGE_SIZE)
         )
+
     );
+
 
     const paginatedInventory = filteredInventory.slice(
 
@@ -355,6 +459,60 @@ export default function Inventory() {
 
     };
 
+
+    // ========================================
+    // Handle Tab Change
+    // ========================================
+
+    const handleTabChange = (tab) => {
+
+        if (tab === activeTab) return;
+
+        if (tab === "movements") {
+
+            setMovementLoading(true);
+
+            setMovementError("");
+
+        }
+
+        setActiveTab(tab);
+
+    };
+
+
+    // ========================================
+    // Handle Stock Adjustment Success
+    // ========================================
+
+    const handleAdjustmentSuccess = () => {
+
+        setSelectedProduct(null);
+
+        refreshInventory();
+
+    };
+
+
+    // ========================================
+    // Refresh Button Loading State
+    // ========================================
+
+    const isRefreshing =
+
+        authLoading ||
+
+        loading ||
+
+        (
+            activeTab === "movements" &&
+            movementLoading
+        );
+
+
+    // ========================================
+    // Render
+    // ========================================
 
     return (
 
@@ -381,14 +539,14 @@ export default function Inventory() {
                 <button
                     type="button"
                     onClick={refreshInventory}
-                    disabled={loading || movementLoading || !accessToken}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+                    disabled={isRefreshing}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
 
                     <RefreshCw
                         size={16}
                         className={
-                            loading || movementLoading
+                            isRefreshing
                                 ? "animate-spin"
                                 : ""
                         }
@@ -409,7 +567,9 @@ export default function Inventory() {
                     role="alert"
                     className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-600"
                 >
+
                     {serverError}
+
                 </div>
 
             )}
@@ -431,26 +591,35 @@ export default function Inventory() {
 
                     <button
                         type="button"
-                        onClick={() => setActiveTab("inventory")}
+                        onClick={() =>
+                            handleTabChange("inventory")
+                        }
                         className={`cursor-pointer border-b-2 py-4 text-sm font-semibold ${
                             activeTab === "inventory"
                                 ? "border-blue-600 text-blue-600"
                                 : "border-transparent text-gray-500"
                         }`}
                     >
+
                         Current Inventory
+
                     </button>
+
 
                     <button
                         type="button"
-                        onClick={() => setActiveTab("movements")}
+                        onClick={() =>
+                            handleTabChange("movements")
+                        }
                         className={`cursor-pointer border-b-2 py-4 text-sm font-semibold ${
                             activeTab === "movements"
                                 ? "border-blue-600 text-blue-600"
                                 : "border-transparent text-gray-500"
                         }`}
                     >
+
                         Stock Movement History
+
                     </button>
 
                 </div>
@@ -461,6 +630,8 @@ export default function Inventory() {
                 {activeTab === "inventory" && (
 
                     <>
+
+                        {/* Search and Filters */}
 
                         <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 p-5">
 
@@ -521,20 +692,29 @@ export default function Inventory() {
                         </div>
 
 
+                        {/* Inventory Loading */}
+
                         {loading || authLoading ? (
 
                             <div className="py-16 text-center text-sm text-gray-500">
+
                                 Loading inventory...
+
                             </div>
 
                         ) : !serverError ? (
 
                             <>
 
+                                {/* Inventory Table */}
+
                                 <InventoryTable
                                     inventory={paginatedInventory}
                                     onAdjust={setSelectedProduct}
                                 />
+
+
+                                {/* Inventory Pagination */}
 
                                 <InventoryPagination
                                     page={currentPage}
@@ -558,34 +738,56 @@ export default function Inventory() {
 
                     <>
 
+                        {/* Movement Error */}
+
                         {movementError && (
 
-                            <div className="m-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">
+                            <div
+                                role="alert"
+                                className="m-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600"
+                            >
+
                                 {movementError}
+
                             </div>
 
                         )}
 
 
+                        {/* Movement Loading */}
+
                         {movementLoading || authLoading ? (
 
                             <div className="py-16 text-center text-sm text-gray-500">
+
                                 Loading stock movements...
+
                             </div>
 
-                        ) : accessToken && !movementError ? (
+                        ) : !movementError ? (
 
                             <>
+
+                                {/* Stock Movement Table */}
 
                                 <StockMovementTable
                                     movements={movements}
                                 />
 
+
+                                {/* Movement Pagination */}
+
                                 <InventoryPagination
                                     page={movementPage}
                                     total={movementTotal}
                                     pageSize={MOVEMENT_PAGE_SIZE}
-                                    onChange={setMovementPage}
+                                    onChange={(nextPage) => {
+
+                                        setMovementLoading(true);
+
+                                        setMovementPage(nextPage);
+
+                                    }}
                                 />
 
                             </>
@@ -605,9 +807,8 @@ export default function Inventory() {
 
                 <StockAdjustModal
                     product={selectedProduct}
-                    accessToken={accessToken}
                     onClose={() => setSelectedProduct(null)}
-                    onSuccess={refreshInventory}
+                    onSuccess={handleAdjustmentSuccess}
                 />
 
             )}

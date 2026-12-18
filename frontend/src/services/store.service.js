@@ -1,53 +1,33 @@
-const API_URL = import.meta.env.VITE_API_URL;
+import { apiFetch } from "./api.js";
 
 
 // ========================================
 // Common API Request
 // ========================================
 
-const request = async (
-    endpoint,
-    accessToken,
-    options = {}
-) => {
-
-    if (!accessToken) {
-        throw new Error("Authentication required.");
-    }
-
-    const response = await fetch(
-        `${API_URL}${endpoint}`,
-        {
-            ...options,
-
-            headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${accessToken}`,
-                ...options.headers,
-            },
-
-            credentials: "include",
-        }
-    );
+const request = async (endpoint, options = {}) => {
+    const response = await apiFetch(endpoint, {
+        ...options,
+        headers: {
+            "Content-Type": "application/json",
+            ...options.headers,
+        },
+    });
 
     const result = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-
         const error = new Error(
-            result.message ||
-            `Request failed (${response.status})`
+            result.message || "Request failed"
         );
 
         error.status = response.status;
         error.errors = result.errors;
 
         throw error;
-
     }
 
     return result;
-
 };
 
 
@@ -55,74 +35,39 @@ const request = async (
 // Get All Stores
 // ========================================
 
-export const getStores = (accessToken, signal) => {
-
-    return request(
-        "/stores",
-        accessToken,
-        { signal }
-    );
-
-};
+export const getStores = (signal) =>
+    request("/stores", {
+        signal,
+    });
 
 
 // ========================================
 // Get Store By ID
 // ========================================
 
-export const getStoreById = (
-    storeId,
-    accessToken,
-    signal
-) => {
-
-    return request(
-        `/stores/${storeId}`,
-        accessToken,
-        { signal }
-    );
-
-};
+export const getStoreById = (storeId, signal) =>
+    request(`/stores/${storeId}`, {
+        signal,
+    });
 
 
 // ========================================
 // Create Store
 // ========================================
 
-export const createStore = (
-    data,
-    accessToken
-) => {
-
-    return request(
-        "/stores",
-        accessToken,
-        {
-            method: "POST",
-            body: JSON.stringify(data),
-        }
-    );
-
-};
+export const createStore = (data) =>
+    request("/stores", {
+        method: "POST",
+        body: JSON.stringify(data),
+    });
 
 
 // ========================================
 // Update Store
 // ========================================
 
-export const updateStore = (
-    storeId,
-    data,
-    accessToken
-) => {
-
-    return request(
-        `/stores/${storeId}`,
-        accessToken,
-        {
-            method: "PATCH",
-            body: JSON.stringify(data),
-        }
-    );
-
-};
+export const updateStore = (storeId, data) =>
+    request(`/stores/${storeId}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+    });

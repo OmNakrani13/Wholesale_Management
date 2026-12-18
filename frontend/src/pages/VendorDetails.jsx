@@ -1,7 +1,4 @@
-import {
-    useEffect,
-    useState,
-} from "react";
+import { useEffect, useState } from "react";
 
 import {
     useParams,
@@ -16,11 +13,8 @@ import {
 import { useAuth } from "../contexts/AuthContext";
 
 import VendorInformation from "../components/vendors/VendorInformation";
-
 import VendorInventoryTable from "../components/vendors/VendorInventoryTable";
-
 import VendorPurchaseHistory from "../components/vendors/VendorPurchaseHistory";
-
 import VendorProductModal from "../components/vendors/VendorProductModal";
 
 import {
@@ -33,14 +27,11 @@ import {
 
 export default function VendorDetails() {
 
-    const { id } = useParams();
+    const { id: vendorId } = useParams();
 
     const navigate = useNavigate();
 
-    const {
-        accessToken,
-        loading: authLoading,
-    } = useAuth();
+    const { loading: authLoading } = useAuth();
 
 
     // ========================================
@@ -85,101 +76,80 @@ export default function VendorDetails() {
 
         if (authLoading) return;
 
-        if (!accessToken) {
-
-            setVendor(null);
-
-            setVendorProducts([]);
-
-            setMasterProducts([]);
-
-            setLoading(false);
-
-            setServerError("Authentication required.");
-
-            return;
-
-        }
-
-
         const controller = new AbortController();
-
-        let active = true;
-
 
         const fetchData = async () => {
 
-            setLoading(true);
-
-            setServerError("");
-
-            setModal(null);
-
-            setVendor(null);
-
-
             try {
+
+                setLoading(true);
+                setServerError("");
 
                 const [
                     vendorResult,
-                    inventoryResult,
-                    productsResult,
+                    vendorProductsResult,
+                    masterProductsResult,
                 ] = await Promise.all([
 
                     getVendorDetails(
-                        id,
-                        accessToken,
+                        vendorId,
                         controller.signal
                     ),
 
                     getVendorProducts(
-                        id,
-                        accessToken,
+                        vendorId,
                         controller.signal
                     ),
 
                     getMasterProducts(
-                        accessToken,
                         controller.signal
                     ),
 
                 ]);
 
+                if (controller.signal.aborted) return;
 
-                if (!active) return;
 
+                // Validate Backend Response
 
                 if (
                     !vendorResult.vendor ||
-                    !Array.isArray(inventoryResult.products) ||
-                    !Array.isArray(productsResult.products)
+                    !Array.isArray(vendorProductsResult.products) ||
+                    !Array.isArray(masterProductsResult.products)
                 ) {
-                    throw new Error("Invalid server response.");
+                    throw new Error(
+                        "Invalid server response."
+                    );
                 }
 
 
                 setVendor(vendorResult.vendor);
 
                 setVendorProducts(
-                    inventoryResult.products
+                    vendorProductsResult.products
                 );
 
                 setMasterProducts(
-                    productsResult.products
+                    masterProductsResult.products
                 );
 
             } catch (error) {
 
                 if (
-                    active &&
+                    !controller.signal.aborted &&
                     error.name !== "AbortError"
                 ) {
-                    setServerError(error.message);
+
+                    setServerError(
+                        error.message ||
+                        "Failed to fetch vendor details."
+                    );
+
                 }
 
             } finally {
 
-                if (active) {
+                if (!controller.signal.aborted) {
                     setLoading(false);
                 }
 
@@ -187,23 +157,11 @@ export default function VendorDetails() {
 
         };
 
-
         fetchData();
 
+        return () => controller.abort();
 
-        return () => {
-
-            active = false;
-
-            controller.abort();
-
-        };
-
-    }, [
-        id,
-        accessToken,
-        authLoading,
-    ]);
+    }, [vendorId, authLoading]);
 
 
     // ========================================
@@ -214,15 +172,10 @@ export default function VendorDetails() {
 
         if (
             authLoading ||
-            !accessToken ||
             activeTab !== "orders"
         ) return;
 
-
         const controller = new AbortController();
-
-        let active = true;
-
 
         const fetchOrders = async () => {
 
@@ -232,41 +185,43 @@ export default function VendorDetails() {
 
             setPurchaseOrders([]);
 
-
             try {
 
-                const result = await getVendorPurchaseOrders(
-                    id,
-                    accessToken,
-                    controller.signal
-                );
+                const result =
+                    await getVendorPurchaseOrders(
+                        vendorId,
+                        controller.signal
+                    );
 
+                if (controller.signal.aborted) return;
 
                 if (!Array.isArray(result.orders)) {
-                    throw new Error("Invalid purchase order response.");
-                }
 
-
-                if (active) {
-
-                    setPurchaseOrders(result.orders);
+                    throw new Error(
+                        "Invalid purchase order response."
+                    );
 
                 }
+
+                setPurchaseOrders(result.orders);
 
             } catch (error) {
 
                 if (
-                    active &&
+                    !controller.signal.aborted &&
                     error.name !== "AbortError"
                 ) {
 
-                    setOrdersError(error.message);
+                    setOrdersError(
+                        error.message ||
+                        "Failed to fetch purchase orders."
+                    );
 
                 }
 
             } finally {
 
-                if (active) {
+                if (!controller.signal.aborted) {
                     setOrdersLoading(false);
                 }
 
@@ -274,24 +229,11 @@ export default function VendorDetails() {
 
         };
 
-
         fetchOrders();
 
+        return () => controller.abort();
 
-        return () => {
-
-            active = false;
-
-            controller.abort();
-
-        };
-
-    }, [
-        activeTab,
-        id,
-        accessToken,
-        authLoading,
-    ]);
+    }, [activeTab, vendorId, authLoading]);
 
 
     // ========================================
@@ -353,25 +295,36 @@ export default function VendorDetails() {
 
         setVendorProducts((previous) => {
 
+            // Remove Vendor Product
+
             if (type === "remove") {
 
                 return previous.filter(
+
                     (item) =>
                         item.id !== savedProduct.id
+
                 );
 
             }
 
 
+            // Check Existing Product
+
             const exists = previous.some(
+
                 (item) =>
                     item.id === savedProduct.id
+
             );
 
+
+            // Update Existing Product
 
             if (exists) {
 
                 return previous.map(
+
                     (item) =>
 
                         item.id === savedProduct.id
@@ -379,10 +332,13 @@ export default function VendorDetails() {
                             ? savedProduct
 
                             : item
+
                 );
 
             }
 
+
+            // Add New Product
 
             return [
                 savedProduct,
@@ -502,6 +458,8 @@ export default function VendorDetails() {
 
                 <div className="flex overflow-x-auto border-b border-gray-200">
 
+                    {/* Inventory Tab */}
+
                     <button
                         type="button"
                         aria-pressed={activeTab === "inventory"}
@@ -521,6 +479,8 @@ export default function VendorDetails() {
 
                     </button>
 
+
+                    {/* Purchase Orders Tab */}
 
                     <button
                         type="button"
@@ -626,7 +586,7 @@ export default function VendorDetails() {
             </section>
 
 
-            {/* Modal */}
+            {/* Vendor Product Modal */}
 
             {modal && (
 
@@ -636,7 +596,6 @@ export default function VendorDetails() {
                     vendorId={vendor.id}
                     vendorProduct={modal.vendorProduct}
                     availableProducts={availableProducts}
-                    accessToken={accessToken}
                     onClose={closeModal}
                     onSuccess={handleSuccess}
                 />

@@ -1,24 +1,14 @@
-import {
-    useEffect,
-    useState,
-} from "react";
+import { useEffect, useState } from "react";
 
 import { useNavigate } from "react-router-dom";
 
 import {
-
     Plus,
-
     Search,
-
     RefreshCw,
-
     ChevronLeft,
-
     ChevronRight,
-
 } from "lucide-react";
-
 
 import { useAuth } from "../contexts/AuthContext";
 
@@ -35,27 +25,27 @@ import {
 } from "../services/vendor.service";
 
 
+// ========================================
+// Constants
+// ========================================
+
 const PAGE_SIZE = 10;
 
-
 const STATUSES = [
-
     "Pending",
-
     "Partially Received",
-
     "Received",
-
     "Partially Closed",
-
     "Cancelled",
-
 ];
-
 
 const INPUT_CLASS =
     "rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none focus:border-blue-600";
 
+
+// ========================================
+// Helper: Format Date
+// ========================================
 
 const getDateKey = (value) => {
 
@@ -85,6 +75,10 @@ const getDateKey = (value) => {
 };
 
 
+// ========================================
+// Purchase Orders Page
+// ========================================
+
 export default function PurchaseOrders({
 
     title = "Purchase Orders",
@@ -93,13 +87,7 @@ export default function PurchaseOrders({
 
     const navigate = useNavigate();
 
-    const {
-
-        accessToken,
-
-        loading: authLoading,
-
-    } = useAuth();
+    const { loading: authLoading } = useAuth();
 
 
     // ========================================
@@ -151,63 +139,46 @@ export default function PurchaseOrders({
 
         if (authLoading) return;
 
-        if (!accessToken) {
-
-            setOrders([]);
-
-            setVendors([]);
-
-            setLoading(false);
-
-            setServerError("Authentication required.");
-
-            return;
-
-        }
-
-
         const controller = new AbortController();
-
-        let active = true;
-
 
         const fetchData = async () => {
 
-            setLoading(true);
-
-            setServerError("");
-
-
             try {
 
-                const [
+                setLoading(true);
 
-                    orderResult,
+                setServerError("");
 
-                    vendorResult,
+                const [orderResult, vendorResult] =
+                    await Promise.all([
 
-                ] = await Promise.all([
+                        getPurchaseOrders(
+                            controller.signal
+                        ),
 
-                    getPurchaseOrders(
-                        accessToken,
-                        controller.signal
-                    ),
+                        getVendors(
+                            controller.signal
+                        ),
 
-                    getVendors(accessToken),
+                    ]);
 
-                ]);
-
-
-                if (!active) return;
+                if (controller.signal.aborted) return;
 
 
-                if (
-                    !Array.isArray(orderResult.orders) ||
-                    !Array.isArray(vendorResult.vendors)
-                ) {
+                // Validate API Responses
+
+                if (!Array.isArray(orderResult?.orders)) {
 
                     throw new Error(
-                        "Invalid server response."
+                        "Invalid purchase orders response"
+                    );
+
+                }
+
+                if (!Array.isArray(vendorResult?.vendors)) {
+
+                    throw new Error(
+                        "Invalid vendors response"
                     );
 
                 }
@@ -220,17 +191,20 @@ export default function PurchaseOrders({
             } catch (error) {
 
                 if (
-                    active &&
-                    error.name !== "AbortError"
+                    controller.signal.aborted ||
+                    error.name === "AbortError"
                 ) {
-
-                    setServerError(error.message);
-
+                    return;
                 }
+
+                setServerError(
+                    error.message ||
+                    "Failed to fetch purchase orders"
+                );
 
             } finally {
 
-                if (active) {
+                if (!controller.signal.aborted) {
 
                     setLoading(false);
 
@@ -240,27 +214,11 @@ export default function PurchaseOrders({
 
         };
 
-
         fetchData();
 
+        return () => controller.abort();
 
-        return () => {
-
-            active = false;
-
-            controller.abort();
-
-        };
-
-    }, [
-
-        accessToken,
-
-        authLoading,
-
-        refreshKey,
-
-    ]);
+    }, [authLoading, refreshKey]);
 
 
     // ========================================
@@ -365,7 +323,6 @@ export default function PurchaseOrders({
 
 
     const startIndex =
-
         (currentPage - 1) * PAGE_SIZE;
 
 
@@ -482,6 +439,9 @@ export default function PurchaseOrders({
         );
 
 
+        setSelectedOrder(null);
+
+
         setSuccessMessage(
 
             updatedOrder.status === "Partially Closed"
@@ -575,10 +535,11 @@ export default function PurchaseOrders({
 
                     <button
                         type="button"
+                        disabled={authLoading}
                         onClick={() =>
                             navigate("/purchase-orders/create")
                         }
-                        className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
 
                         <Plus size={17} />
@@ -967,8 +928,6 @@ export default function PurchaseOrders({
                     key={selectedOrder.id}
 
                     order={selectedOrder}
-
-                    accessToken={accessToken}
 
                     onClose={() =>
                         setSelectedOrder(null)

@@ -17,8 +17,6 @@ export default function CancelPurchaseOrderModal({
 
     order,
 
-    accessToken,
-
     onClose,
 
     onSuccess,
@@ -73,9 +71,7 @@ export default function CancelPurchaseOrderModal({
 
             const result = await cancelPurchaseOrder(
 
-                order.id,
-
-                accessToken
+                order.id
 
             );
 

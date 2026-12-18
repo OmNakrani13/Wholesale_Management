@@ -15,6 +15,7 @@ import VendorDetails from "../pages/VendorDetails";
 import Stores from "../pages/Stores";
 import PurchaseOrders from "../pages/PurchaseOrders";
 import CreatePurchaseOrder from "../pages/CreatePurchaseOrder";
+import Profile from "../pages/Profile";
 
 
 const router = createBrowserRouter([
@@ -122,7 +123,7 @@ const router = createBrowserRouter([
 
             {
                 path: "/profile",
-                element: <ComingSoon title="Profile" />,
+                element: <Profile />,
             },
 
         ],

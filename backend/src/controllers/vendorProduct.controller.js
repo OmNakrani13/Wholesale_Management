@@ -79,7 +79,7 @@ const getWholesaler = async (userId) => {
 
         where: {
 
-            user_id: userId,
+            id: userId,
 
         },
 

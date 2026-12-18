@@ -8,12 +8,6 @@ export const registerSchema = z
       .min(3, "Business name must contain at least 3 characters")
       .max(100, "Business name is too long"),
 
-    name: z
-      .string()
-      .trim()
-      .min(2, "Owner name must contain at least 2 characters")
-      .max(100, "Name is too long"),
-
     email: z
       .string()
       .trim()

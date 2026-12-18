@@ -22,7 +22,6 @@ export default function Register() {
         mode: "onBlur",
         defaultValues: {
             business_name: "",
-            name: "",
             email: "",
             phone: "",
             gst_number: "",
@@ -139,29 +138,6 @@ export default function Register() {
                         {errors.business_name && (
                             <p className={errorClass}>
                                 {errors.business_name.message}
-                            </p>
-                        )}
-                    </label>
-
-                    {/* Owner Name */}
-                    <label className="block">
-                        <span className={labelClass}>
-                            Owner Name
-                        </span>
-
-                        <input
-                            type="text"
-                            name="name"
-                            {...register("name")}
-                            className={inputClass}
-                            placeholder="Full name"
-                            autoComplete="name"
-                            required
-                            />
-
-                        {errors.name && (
-                            <p className={errorClass}>
-                                {errors.name.message}
                             </p>
                         )}
                     </label>

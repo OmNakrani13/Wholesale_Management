@@ -10,7 +10,7 @@ const getWholesaler = async (userId) => {
     const wholesalers = await prisma.wholesaler.findMany({
 
         where: {
-            user_id: userId,
+            id: userId,
         },
 
         select: {
@@ -99,15 +99,16 @@ const handleError = (res, error) => {
     }
 
     if (error.code === "P2002") {
-
         return res.status(409).json({
-
             success: false,
-
-            message: "Store already exists",
-
+            message: "A store with this GST number already exists.",
+            errors: [
+                {
+                    field: "gst_number",
+                    message: "GST number is already registered.",
+                },
+            ],
         });
-
     }
 
     if (

@@ -22,8 +22,10 @@ export default function StockAdjustModal({
 
     const dialogRef = useRef(null);
 
+    const currentStock = Number(product.available_stock ?? 0);
+
     const [newStock, setNewStock] = useState(
-        String(product.available_stock)
+        String(currentStock)
     );
 
     const [reason, setReason] = useState("");
@@ -45,7 +47,7 @@ export default function StockAdjustModal({
 
 
     const difference =
-        Number(newStock) - Number(product.available_stock);
+        Number(newStock || 0) - currentStock;
 
 
     const handleSubmit = async (e) => {

@@ -1,8 +1,8 @@
 import prisma from "../config/prisma.js";
 
 const findWholesaler = (userId) =>
-  prisma.wholesaler.findFirst({
-    where: { user_id: userId },
+  prisma.wholesaler.findUnique({
+    where: { id: userId },
     select: { id: true },
   });
 

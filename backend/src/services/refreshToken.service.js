@@ -24,7 +24,7 @@ const createRefreshToken = async (db, userId, { familyId, rememberMe }) => {
 
   const record = await db.refreshToken.create({
     data: {
-      user_id: userId,
+      wholesaler_id: userId,
       token_hash: hashToken(token),
       family_id: familyId,
       remember_me: rememberMe,
@@ -66,8 +66,8 @@ const isRecentRotation = async (record, now) => {
 // page was reloaded mid-request), so it gets one it can use from now on.
 const continueSession = async (record) => ({
   status: "concurrent",
-  userId: record.user_id,
-  ...(await createRefreshToken(prisma, record.user_id, {
+  userId: record.wholesaler_id,
+  ...(await createRefreshToken(prisma, record.wholesaler_id, {
     familyId: record.family_id,
     rememberMe: record.remember_me,
   })),
@@ -81,7 +81,7 @@ const continueSession = async (record) => ({
 export const issueRefreshToken = async (userId, rememberMe = false) => {
   // Housekeeping: this user's expired tokens are no longer needed.
   await prisma.refreshToken.deleteMany({
-    where: { user_id: userId, expires_at: { lt: new Date() } },
+    where: { wholesaler_id: userId, expires_at: { lt: new Date() } },
   });
 
   return createRefreshToken(prisma, userId, {
@@ -121,7 +121,7 @@ export const rotateRefreshToken = async (token) => {
     const { count } = await revokeFamily(current.family_id);
 
     return count > 0
-      ? { status: "reused", userId: current.user_id }
+      ? { status: "reused", userId: current.wholesaler_id }
       : { status: "invalid" };
   }
 
@@ -137,7 +137,7 @@ export const rotateRefreshToken = async (token) => {
 
       if (claimed.count === 0) throw new RotationRace();
 
-      const next = await createRefreshToken(tx, current.user_id, {
+      const next = await createRefreshToken(tx, current.wholesaler_id, {
         familyId: current.family_id,
         rememberMe: current.remember_me,
       });
@@ -147,7 +147,7 @@ export const rotateRefreshToken = async (token) => {
         data: { replaced_by_id: next.record.id },
       });
 
-      return { status: "rotated", userId: current.user_id, ...next };
+      return { status: "rotated", userId: current.wholesaler_id, ...next };
     });
   } catch (error) {
     if (!(error instanceof RotationRace)) throw error;
