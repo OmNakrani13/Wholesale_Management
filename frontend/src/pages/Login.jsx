@@ -77,7 +77,7 @@ export default function Login() {
             login(result.token, result.user);
             navigate("/dashboard");
 
-        } catch (error) {
+        } catch {
 
             setServerError(
                 "Unable to connect to the server"

@@ -68,14 +68,6 @@ export function refreshSession() {
 export async function apiFetch(path, options = {}) {
     const requestVersion = sessionVersion;
     const tokenUsed = accessToken;
-    console.log("API Path:", path);
-
-    console.log("Signal:", options.signal);
-
-    console.log(
-        "Valid AbortSignal:",
-        options.signal instanceof AbortSignal
-    );
 
     const send = () => {
         const headers = new Headers(options.headers);

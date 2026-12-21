@@ -66,7 +66,7 @@ export default function Register() {
 
             navigate("/login", { replace: true });
 
-        } catch (error) {
+        } catch {
 
             setServerError(
                 "Unable to connect to the server"
