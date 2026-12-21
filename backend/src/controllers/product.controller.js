@@ -35,7 +35,6 @@ const handleProductError = (res, operation, error) => {
 export const listProducts = async (req, res) => {
   try {
     const wholesaler = await findWholesaler(req.user.userId);
-
     if (!wholesaler) {
       return res.status(404).json({
         success: false,
@@ -77,7 +76,7 @@ export const listProducts = async (req, res) => {
   } catch (error) {
     return handleProductError(res, "list", error);
   }
-};
+};7
 
 export const getProduct = async (req, res) => {
   try {

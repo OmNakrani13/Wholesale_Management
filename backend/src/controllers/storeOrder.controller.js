@@ -14,6 +14,7 @@ import {
   getStockByProduct,
   takeStockFIFO,
 } from "../utils/stock.js";
+import { createSalesInvoice } from "../utils/invoices.js";
 
 
 // ========================================
@@ -56,6 +57,10 @@ const ORDER_INCLUDE = {
   purchase_orders: {
     orderBy: { id: "asc" },
     select: { id: true, po_number: true, status: true, vendor_id: true },
+  },
+  invoices: {
+    orderBy: { id: "asc" },
+    select: { id: true, invoice_number: true, invoice_date: true },
   },
 };
 
@@ -690,7 +695,34 @@ export const deliverStoreOrder = async (req, res) => {
         line.item.delivered_qty += line.deliver_qty;
       }
 
-      // 2. Order the shortage: one purchase order per vendor.
+      const ourGst = await getWholesalerGst(tx, wholesalerId);
+      const today = new Date();
+      const status = getOrderStatus(order.items);
+
+      // 2. A sales invoice for what was delivered.
+      let salesInvoice = null;
+
+      if (plan.deliver_qty > 0) {
+        salesInvoice = await createSalesInvoice(tx, {
+          wholesalerId,
+          order,
+          lines: plan.lines
+            .filter((line) => line.deliver_qty > 0)
+            .map((line) => ({
+              product_id: line.product_id,
+              quantity: line.deliver_qty,
+              unit_price: line.item.unit_price,
+              discount_percent: line.item.discount_percent,
+              gst_rate: line.item.gst_rate,
+              mrp: line.item.mrp,
+            })),
+          interState: isInterState(ourGst, order.store.gst_number),
+          last: status === "Delivered",
+          date: today,
+        });
+      }
+
+      // 3. Order the shortage: one purchase order per vendor.
       const byVendor = new Map();
       plan.lines
         .filter((line) => line.order_qty > 0)
@@ -700,8 +732,6 @@ export const deliverStoreOrder = async (req, res) => {
           byVendor.set(line.offer.vendor.id, group);
         });
 
-      const ourGst = await getWholesalerGst(tx, wholesalerId);
-      const today = new Date();
       const expected = new Date(today.getTime() + SHORTAGE_LEAD_DAYS * 24 * 60 * 60 * 1000);
       const numberBase = Date.now();
       const purchaseOrders = [];
@@ -740,17 +770,18 @@ export const deliverStoreOrder = async (req, res) => {
         purchaseOrders.push({ ...po, vendor_name: vendor.vendor_name });
       }
 
-      // 3. New status.
+      // 4. New status.
       await tx.storeOrder.update({
         where: { id: order.id },
         data: {
-          status: getOrderStatus(order.items),
+          status,
           ...(plan.deliver_qty > 0 ? { delivered_at: today } : {}),
         },
       });
 
       return {
         delivered_qty: plan.deliver_qty,
+        sales_invoice: salesInvoice,
         purchase_orders: purchaseOrders,
         delivered_products: plan.lines
           .filter((line) => line.deliver_qty > 0)
@@ -778,6 +809,7 @@ export const deliverStoreOrder = async (req, res) => {
       success: true,
       message: "Store order delivered",
       delivered_qty: result.delivered_qty,
+      sales_invoice: result.sales_invoice,
       purchase_orders: result.purchase_orders,
       low_stock: lowStock,
       store_order: await loadOrderDetails(wholesalerId, id),

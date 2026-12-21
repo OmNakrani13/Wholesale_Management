@@ -3,7 +3,6 @@ import { createBrowserRouter } from "react-router-dom";
 import Login from "../pages/Login";
 import Register from "../pages/Register";
 import Dashboard from "../pages/Dashboard";
-import ComingSoon from "../pages/ComingSoon";
 
 import DashboardLayout from "../layouts/DashboardLayout";
 import GuestRoute from "./GuestRoute";
@@ -19,6 +18,11 @@ import PurchaseOrderDetails from "../pages/PurchaseOrderDetails";
 import StoreOrders from "../pages/StoreOrders";
 import CreateStoreOrder from "../pages/CreateStoreOrder";
 import StoreOrderDetails from "../pages/StoreOrderDetails";
+import PurchasePlanning from "../pages/PurchasePlanning";
+import SalesReports from "../pages/SalesReports";
+import PurchaseInvoiceReports from "../pages/PurchaseInvoiceReports";
+import SalesInvoiceDetails from "../pages/SalesInvoiceDetails";
+import PurchaseInvoiceDetails from "../pages/PurchaseInvoiceDetails";
 import Profile from "../pages/Profile";
 
 
@@ -99,7 +103,7 @@ const router = createBrowserRouter([
             },
             {
                 path: "/purchase-planning",
-                element: <ComingSoon title="Purchase Planning" />,
+                element: <PurchasePlanning />,
             },
 
 
@@ -131,11 +135,19 @@ const router = createBrowserRouter([
 
             {
                 path: "/sales-reports",
-                element: <ComingSoon title="Sales Reports" />,
+                element: <SalesReports />,
+            },
+            {
+                path: "/sales-invoices/:id",
+                element: <SalesInvoiceDetails />,
             },
             {
                 path: "/purchase-invoice-reports",
-                element: <ComingSoon title="Purchase Invoice Reports" />,
+                element: <PurchaseInvoiceReports />,
+            },
+            {
+                path: "/purchase-invoices/:id",
+                element: <PurchaseInvoiceDetails />,
             },
 
 

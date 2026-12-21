@@ -69,11 +69,44 @@ const getVendorId = (id) => {
 // Helper: Format Vendor Response
 // ========================================
 
-const formatVendor = (vendor) => ({
+const formatVendor = ({ _count, ...vendor }) => ({
 
     ...vendor,
 
-    total_products: 0,
+    total_products: _count?.products ?? 0,
+
+});
+
+
+// ========================================
+// Helper: Count Active Vendor Products
+// ========================================
+
+const productCount = (wholesalerId) => ({
+
+    _count: {
+
+        select: {
+
+            products: {
+
+                where: {
+
+                    is_active: true,
+
+                    product: {
+
+                        wholesaler_id: wholesalerId,
+
+                    },
+
+                },
+
+            },
+
+        },
+
+    },
 
 });
 
@@ -245,6 +278,8 @@ export const getVendorById = async (req, res) => {
 
             },
 
+            include: productCount(wholesaler.id),
+
         });
 
         if (!vendor) {
@@ -408,6 +443,8 @@ export const updateVendor = async (req, res) => {
 
             },
 
+            include: productCount(wholesaler.id),
+
         });
 
 
@@ -461,6 +498,8 @@ export const updateVendorStatus = async (req, res) => {
             data: {
                 status,
             },
+
+            include: productCount(wholesaler.id),
 
         });
 

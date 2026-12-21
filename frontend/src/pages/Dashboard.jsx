@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
@@ -22,202 +22,75 @@ import {
     ResponsiveContainer,
 } from "recharts";
 
+import { useAuth } from "../contexts/AuthContext";
+
+import {
+    getDashboard,
+    getDashboardSales,
+} from "../services/dashboard.service";
+
+import { formatCurrency } from "../utils/format";
+
+import { ORDER_STATUS_CLASSES } from "../utils/storeOrder.utils";
+
+import {
+    formatNumber,
+    getDateRange,
+    shortCurrency,
+    toRangeParams,
+} from "../utils/report.utils";
+
 
 // ================================
 // Dashboard Statistics
+// key: field of dashboard.stats ("total_sales" comes from the chosen period)
 // ================================
 
 const statistics = [
     {
         label: "Total Products",
-        value: "48",
+        key: "total_products",
         icon: Package,
         color: "bg-blue-50 text-blue-600",
     },
     {
         label: "Total Vendors",
-        value: "9",
+        key: "total_vendors",
         icon: Truck,
         color: "bg-teal-50 text-teal-600",
     },
     {
         label: "Total Stores",
-        value: "24",
+        key: "total_stores",
         icon: Store,
         color: "bg-purple-50 text-purple-600",
     },
     {
         label: "Total Inventory Value",
-        value: "₹18,42,650.00",
+        key: "inventory_value",
+        money: true,
         icon: Layers,
         color: "bg-slate-100 text-slate-600",
     },
     {
         label: "Total Sales",
-        value: "₹8,04,913.22",
+        key: "total_sales",
+        money: true,
         icon: IndianRupee,
         color: "bg-green-50 text-green-600",
         wide: true,
     },
     {
         label: "Pending Purchase Orders",
-        value: "4",
+        key: "pending_purchase_orders",
         icon: ClipboardList,
         color: "bg-amber-50 text-amber-600",
     },
     {
         label: "Pending Store Orders",
-        value: "4",
+        key: "pending_store_orders",
         icon: ShoppingCart,
         color: "bg-amber-50 text-amber-600",
-    },
-];
-
-
-// ================================
-// Chart Data
-// ================================
-
-const monthlySales = [
-    { month: "Jan", sales: 11.24 },
-    { month: "Feb", sales: 10.38 },
-    { month: "Mar", sales: 12.86 },
-    { month: "Apr", sales: 11.92 },
-    { month: "May", sales: 13.41 },
-    { month: "Jun", sales: 12.08 },
-    { month: "Jul", sales: 13.76 },
-    { month: "Aug", sales: 14.62 },
-    { month: "Sep", sales: 13.18 },
-    { month: "Oct", sales: 16.94 },
-    { month: "Nov", sales: 15.37 },
-    { month: "Dec", sales: 8.05 },
-];
-
-const purchasesVsSales = [
-    { month: "Jul", sales: 13.76, purchases: 11.58 },
-    { month: "Aug", sales: 14.62, purchases: 12.94 },
-    { month: "Sep", sales: 13.18, purchases: 10.82 },
-    { month: "Oct", sales: 16.94, purchases: 15.26 },
-    { month: "Nov", sales: 15.37, purchases: 12.41 },
-    { month: "Dec", sales: 8.05, purchases: 9.23 },
-];
-
-
-// ================================
-// Purchase Orders
-// ================================
-
-const purchaseOrders = [
-    {
-        id: "PO-2026-0091",
-        vendor: "Brahmaputra Tea Estates",
-        amount: "₹58,275.00",
-        status: "Pending",
-    },
-    {
-        id: "PO-2026-0090",
-        vendor: "Shree Ganesh Agro Foods",
-        amount: "₹2,82,198.00",
-        status: "Pending",
-    },
-    {
-        id: "PO-2026-0089",
-        vendor: "Annapurna Grains & Flour Mills",
-        amount: "₹1,18,965.00",
-        status: "Pending",
-    },
-    {
-        id: "PO-2026-0088",
-        vendor: "Rasoi Spices & Masala Co.",
-        amount: "₹75,967.50",
-        status: "Received",
-    },
-    {
-        id: "PO-2026-0087",
-        vendor: "Kaveri Edible Oils Pvt. Ltd.",
-        amount: "₹2,01,201.00",
-        status: "Partially Received",
-    },
-];
-
-
-// ================================
-// Store Orders
-// ================================
-
-const storeOrders = [
-    {
-        id: "SO-2026-0151",
-        store: "Daily Needs Mart",
-        amount: "₹35,861.76",
-        status: "Pending",
-    },
-    {
-        id: "SO-2026-0150",
-        store: "Patel Provision Mart",
-        amount: "₹6,651.75",
-        status: "Pending",
-    },
-    {
-        id: "SO-2026-0149",
-        store: "City Mart Grocers",
-        amount: "₹32,844.00",
-        status: "Pending",
-    },
-    {
-        id: "SO-2026-0148",
-        store: "Krishna General Stores",
-        amount: "₹92,605.59",
-        status: "Pending",
-    },
-    {
-        id: "SO-2026-0147",
-        store: "Om Sai Traders",
-        amount: "₹27,878.30",
-        status: "Delivered",
-    },
-];
-
-
-// ================================
-// Low Stock Products
-// ================================
-
-const lowStockProducts = [
-    {
-        sku: "OIL-MST-01",
-        name: "Kachi Ghani Mustard Oil (1 L)",
-        available: 0,
-        minimum: 100,
-        status: "Out of Stock",
-    },
-    {
-        sku: "HMC-DET-01",
-        name: "Detergent Powder (1 kg)",
-        available: 0,
-        minimum: 80,
-        status: "Out of Stock",
-    },
-    {
-        sku: "SPC-TRM-200",
-        name: "Turmeric Powder (200 g)",
-        available: 8,
-        minimum: 50,
-        status: "Low Stock",
-    },
-    {
-        sku: "FLR-ATA-10",
-        name: "Chakki Fresh Atta (10 kg)",
-        available: 12,
-        minimum: 40,
-        status: "Low Stock",
-    },
-    {
-        sku: "BEV-GRT-100",
-        name: "Green Tea (100 g)",
-        available: 14,
-        minimum: 30,
-        status: "Low Stock",
     },
 ];
 
@@ -229,6 +102,7 @@ const lowStockProducts = [
 function StatusBadge({ status }) {
 
     const colors = {
+        ...ORDER_STATUS_CLASSES,
         Pending: "bg-amber-100 text-amber-700",
         Received: "bg-green-100 text-green-700",
         Delivered: "bg-green-100 text-green-700",
@@ -257,17 +131,192 @@ function StatusBadge({ status }) {
 
 export default function Dashboard() {
 
+    const { loading: authLoading } = useAuth();
+
     const [selectedRange, setSelectedRange] =
         useState("This Month");
 
     const [fromDate, setFromDate] =
-        useState("2026-12-01");
+        useState(() => getDateRange("This Month")[0]);
 
     const [toDate, setToDate] =
-        useState("2026-12-13");
+        useState(() => getDateRange("This Month")[1]);
 
     const [activeTab, setActiveTab] =
         useState("purchase");
+
+    const [dashboard, setDashboard] =
+        useState(null);
+
+    // { range: "from|to", total } of the last period fetched
+    const [sales, setSales] =
+        useState(null);
+
+    const [loading, setLoading] =
+        useState(true);
+
+    const [serverError, setServerError] =
+        useState("");
+
+    const invalidRange =
+        !fromDate || !toDate || fromDate > toDate;
+
+
+    // ================================
+    // Fetch Dashboard
+    // ================================
+
+    useEffect(() => {
+
+        if (authLoading) return;
+
+        const controller = new AbortController();
+
+        const fetchDashboard = async () => {
+
+            try {
+
+                setLoading(true);
+
+                setServerError("");
+
+                const result = await getDashboard(controller.signal);
+
+                if (controller.signal.aborted) return;
+
+                if (!result?.dashboard?.stats) {
+                    throw new Error("Invalid dashboard response");
+                }
+
+                setDashboard(result.dashboard);
+
+            } catch (error) {
+
+                if (controller.signal.aborted || error.name === "AbortError") {
+                    return;
+                }
+
+                setServerError(
+                    error.message ||
+                    "Failed to fetch dashboard"
+                );
+
+            } finally {
+
+                if (!controller.signal.aborted) {
+                    setLoading(false);
+                }
+
+            }
+
+        };
+
+        fetchDashboard();
+
+        return () => controller.abort();
+
+    }, [authLoading]);
+
+
+    // ================================
+    // Fetch Total Sales of the Chosen Period
+    // ================================
+
+    useEffect(() => {
+
+        if (authLoading || invalidRange) return;
+
+        const controller = new AbortController();
+
+        const fetchSales = async () => {
+
+            try {
+
+                const result = await getDashboardSales(
+                    toRangeParams(fromDate, toDate),
+                    controller.signal
+                );
+
+                if (controller.signal.aborted) return;
+
+                setSales({
+                    range: `${fromDate}|${toDate}`,
+                    total: result.total_sales,
+                });
+
+            } catch (error) {
+
+                if (controller.signal.aborted || error.name === "AbortError") {
+                    return;
+                }
+
+                setServerError(
+                    error.message ||
+                    "Failed to fetch total sales"
+                );
+
+            }
+
+        };
+
+        fetchSales();
+
+        return () => controller.abort();
+
+    }, [authLoading, fromDate, toDate, invalidRange]);
+
+
+    // ================================
+    // Date Range
+    // ================================
+
+    const chooseRange = (range) => {
+
+        setSelectedRange(range);
+
+        if (range === "Custom Range") return;
+
+        const [from, to] = getDateRange(range);
+
+        setFromDate(from);
+
+        setToDate(to);
+
+    };
+
+
+    // ================================
+    // Values
+    // ================================
+
+    const statValue = (stat) => {
+
+        const value =
+            stat.key === "total_sales"
+                ? sales?.range === `${fromDate}|${toDate}`
+                    ? sales.total
+                    : null
+                : dashboard?.stats?.[stat.key];
+
+        if (value === null || value === undefined) return "—";
+
+        return stat.money
+            ? formatCurrency(value)
+            : formatNumber(value);
+
+    };
+
+    const monthlySales = dashboard?.monthly_sales ?? [];
+
+    const purchasesVsSales = dashboard?.purchases_vs_sales ?? [];
+
+    const purchaseOrders = dashboard?.recent_purchase_orders ?? [];
+
+    const storeOrders = dashboard?.recent_store_orders ?? [];
+
+    const lowStockProducts = dashboard?.low_stock ?? [];
+
+    const isLoading = loading || authLoading;
 
     const dateRanges = [
         "Today",
@@ -321,7 +370,7 @@ export default function Dashboard() {
                                 type="button"
                                 key={range}
                                 onClick={() =>
-                                    setSelectedRange(range)
+                                    chooseRange(range)
                                 }
                                 className={`
                                     rounded-md px-3 py-2
@@ -378,6 +427,22 @@ export default function Dashboard() {
             </div>
 
 
+            {serverError && (
+                <div
+                    role="alert"
+                    className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-600"
+                >
+                    {serverError}
+                </div>
+            )}
+
+            {invalidRange && (
+                <p className="text-sm text-red-600">
+                    From date cannot be after To date.
+                </p>
+            )}
+
+
             {/* Statistics Cards */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
@@ -412,7 +477,7 @@ export default function Dashboard() {
                                 </p>
 
                                 <p className="mt-1 break-words text-xl font-bold text-gray-900">
-                                    {stat.value}
+                                    {statValue(stat)}
                                 </p>
 
                             </div>
@@ -436,9 +501,11 @@ export default function Dashboard() {
                             Monthly Sales Overview
                         </h2>
 
-                        <span className="text-xs text-gray-500">
-                            2026 · Dec to date
-                        </span>
+                        {dashboard && (
+                            <span className="text-xs text-gray-500">
+                                {dashboard.year} · {dashboard.month} to date
+                            </span>
+                        )}
 
                     </div>
 
@@ -464,13 +531,8 @@ export default function Dashboard() {
                                 />
 
                                 <YAxis
-                                    domain={[0, 20]}
-                                    ticks={[0, 5, 10, 15, 20]}
-                                    tickFormatter={(value) =>
-                                        value === 0
-                                            ? "₹0"
-                                            : `₹${value} L`
-                                    }
+                                    tickFormatter={shortCurrency}
+                                    width={64}
                                     fontSize={11}
                                     axisLine={false}
                                     tickLine={false}
@@ -478,7 +540,7 @@ export default function Dashboard() {
 
                                 <Tooltip
                                     formatter={(value) => [
-                                        `₹${Number(value).toFixed(2)} L`,
+                                        formatCurrency(value),
                                         "Sales",
                                     ]}
                                 />
@@ -531,13 +593,8 @@ export default function Dashboard() {
                                 />
 
                                 <YAxis
-                                    domain={[0, 20]}
-                                    ticks={[0, 5, 10, 15, 20]}
-                                    tickFormatter={(value) =>
-                                        value === 0
-                                            ? "₹0"
-                                            : `₹${value} L`
-                                    }
+                                    tickFormatter={shortCurrency}
+                                    width={64}
                                     fontSize={11}
                                     axisLine={false}
                                     tickLine={false}
@@ -545,7 +602,7 @@ export default function Dashboard() {
 
                                 <Tooltip
                                     formatter={(value, name) => [
-                                        `₹${Number(value).toFixed(2)} L`,
+                                        formatCurrency(value),
                                         name,
                                     ]}
                                 />
@@ -634,6 +691,19 @@ export default function Dashboard() {
 
                             <tbody className="divide-y divide-gray-100">
 
+                                {purchaseOrders.length === 0 && (
+                                    <tr>
+                                        <td
+                                            colSpan={4}
+                                            className={`${tdClass} text-center text-gray-500`}
+                                        >
+                                            {isLoading
+                                                ? "Loading purchase orders..."
+                                                : "No purchase orders yet."}
+                                        </td>
+                                    </tr>
+                                )}
+
                                 {purchaseOrders.map((order) => (
                                     <tr
                                         key={order.id}
@@ -644,16 +714,16 @@ export default function Dashboard() {
                                                 to={`/purchase-orders/${order.id}`}
                                                 className="font-medium text-blue-600 hover:underline"
                                             >
-                                                {order.id}
+                                                {order.po_number}
                                             </Link>
                                         </td>
 
                                         <td className={tdClass}>
-                                            {order.vendor}
+                                            {order.vendor_name}
                                         </td>
 
                                         <td className={`${tdClass} text-right font-medium`}>
-                                            {order.amount}
+                                            {formatCurrency(order.total_amount)}
                                         </td>
 
                                         <td className={tdClass}>
@@ -701,6 +771,19 @@ export default function Dashboard() {
 
                             <tbody className="divide-y divide-gray-100">
 
+                                {storeOrders.length === 0 && (
+                                    <tr>
+                                        <td
+                                            colSpan={4}
+                                            className={`${tdClass} text-center text-gray-500`}
+                                        >
+                                            {isLoading
+                                                ? "Loading store orders..."
+                                                : "No store orders yet."}
+                                        </td>
+                                    </tr>
+                                )}
+
                                 {storeOrders.map((order) => (
                                     <tr
                                         key={order.id}
@@ -711,16 +794,16 @@ export default function Dashboard() {
                                                 to={`/store-orders/${order.id}`}
                                                 className="font-medium text-blue-600 hover:underline"
                                             >
-                                                {order.id}
+                                                {order.so_number}
                                             </Link>
                                         </td>
 
                                         <td className={tdClass}>
-                                            {order.store}
+                                            {order.store_name}
                                         </td>
 
                                         <td className={`${tdClass} text-right font-medium`}>
-                                            {order.amount}
+                                            {formatCurrency(order.total_amount)}
                                         </td>
 
                                         <td className={tdClass}>
@@ -772,9 +855,22 @@ export default function Dashboard() {
 
                             <tbody className="divide-y divide-gray-100">
 
+                                {lowStockProducts.length === 0 && (
+                                    <tr>
+                                        <td
+                                            colSpan={5}
+                                            className={`${tdClass} text-center text-gray-500`}
+                                        >
+                                            {isLoading
+                                                ? "Loading products..."
+                                                : "No products are low on stock."}
+                                        </td>
+                                    </tr>
+                                )}
+
                                 {lowStockProducts.map((product) => (
                                     <tr
-                                        key={product.sku}
+                                        key={product.id}
                                         className="hover:bg-gray-50"
                                     >
                                         <td className={`${tdClass} font-mono`}>
@@ -786,11 +882,11 @@ export default function Dashboard() {
                                         </td>
 
                                         <td className={`${tdClass} text-right`}>
-                                            {product.available}
+                                            {formatNumber(product.stock)}
                                         </td>
 
                                         <td className={`${tdClass} text-right`}>
-                                            {product.minimum}
+                                            {formatNumber(product.min_stock)}
                                         </td>
 
                                         <td className={tdClass}>

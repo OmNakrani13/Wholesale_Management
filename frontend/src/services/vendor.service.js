@@ -42,17 +42,6 @@ export const getVendors = (signal) =>
 
 
 // ========================================
-// Get Individual Vendor
-// ========================================
-
-export const getVendorById = (vendorId, signal) =>
-    request(`/vendors/${vendorId}`, {
-        method: "GET",
-        signal,
-    });
-
-
-// ========================================
 // Create Vendor
 // ========================================
 
@@ -84,15 +73,4 @@ export const updateVendorStatus = (vendorId, status) =>
         body: JSON.stringify({
             status,
         }),
-    });
-
-
-// ========================================
-// Get Vendor Products
-// ========================================
-
-export const getVendorProducts = (vendorId, signal) =>
-    request(`/vendors/${vendorId}/products`, {
-        method: "GET",
-        signal,
     });

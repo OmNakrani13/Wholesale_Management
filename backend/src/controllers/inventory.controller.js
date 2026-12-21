@@ -1,5 +1,15 @@
 import prisma from "../config/prisma.js";
-import { lockProducts } from "../utils/stock.js";
+import {
+  TRANSACTION_OPTIONS,
+  lockProducts,
+  takeStockFIFO,
+} from "../utils/stock.js";
+
+const createError = (status, message) => {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+};
 
 /**
  * Compute total stock and value for a product from its price batches.
@@ -49,7 +59,8 @@ export const getInventorySummary = async (req, res) => {
 
       if (current_stock === 0) {
         out_of_stock_products += 1;
-      } else if (current_stock <= product.min_stock) {
+      } else if (current_stock < product.min_stock) {
+        // Below the min stock is low; exactly the min stock is enough.
         low_stock_products += 1;
       }
     }
@@ -235,7 +246,7 @@ export const adjustStock = async (req, res) => {
   try {
     const wholesalerId = req.user.userId;
     const productId = Number(req.params.productId);
-    const { new_stock, reason, unit_price } = req.body;
+    const { new_stock, expected_stock, reason, unit_price } = req.body;
 
     if (!Number.isSafeInteger(productId) || productId <= 0) {
       return res.status(400).json({
@@ -259,6 +270,30 @@ export const adjustStock = async (req, res) => {
       });
     }
 
+    // The stock the page showed when the adjustment was typed in.
+    const expectedStock =
+      expected_stock === undefined || expected_stock === null
+        ? null
+        : Number(expected_stock);
+    if (
+      expectedStock !== null &&
+      (!Number.isSafeInteger(expectedStock) || expectedStock < 0)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "expected_stock must be a non-negative integer",
+      });
+    }
+
+    const costPrice =
+      unit_price === undefined || unit_price === null ? null : Number(unit_price);
+    if (costPrice !== null && !(Number.isFinite(costPrice) && costPrice > 0)) {
+      return res.status(400).json({
+        success: false,
+        message: "unit_price must be more than 0",
+      });
+    }
+
     const product = await prisma.product.findFirst({
       where: { id: productId, wholesaler_id: wholesalerId },
       select: { id: true, selling_price: true },
@@ -277,60 +312,98 @@ export const adjustStock = async (req, res) => {
 
       const batches = await tx.inventoryBatch.findMany({
         where: { wholesaler_id: wholesalerId, product_id: productId },
-        orderBy: { created_at: "asc" },
+        orderBy: [{ created_at: "asc" }, { id: "asc" }],
       });
 
       const previousStock = batches.reduce((sum, b) => sum + b.quantity, 0);
       const delta = targetStock - previousStock;
 
-      let batchId = null;
-      const effectivePrice =
-        unit_price !== undefined && unit_price !== null
-          ? Number(unit_price)
-          : Number(product.selling_price);
-
-      if (delta > 0) {
-        const batch = await tx.inventoryBatch.create({
-          data: {
-            wholesaler_id: wholesalerId,
-            product_id: productId,
-            unit_price: effectivePrice,
-            quantity: delta,
-          },
-        });
-        batchId = batch.id;
-      } else if (delta < 0) {
-        // Deduct FIFO across existing batches
-        let remainingToDeduct = Math.abs(delta);
-        for (const batch of batches) {
-          if (remainingToDeduct <= 0) break;
-          if (batch.quantity <= 0) continue;
-
-          const deduct = Math.min(batch.quantity, remainingToDeduct);
-          await tx.inventoryBatch.update({
-            where: { id: batch.id },
-            data: { quantity: batch.quantity - deduct },
-          });
-          remainingToDeduct -= deduct;
-          batchId = batch.id;
-        }
+      // A delivery or a receipt changed the stock after the page was loaded.
+      if (expectedStock !== null && expectedStock !== previousStock) {
+        throw createError(
+          409,
+          `Stock changed to ${previousStock} while you were editing. Check it and try again.`
+        );
       }
+
+      if (delta === 0) {
+        throw createError(400, "New stock is the same as current stock.");
+      }
+
+      const reasonText = String(reason).trim();
+
+      if (delta < 0) {
+        // Oldest batches first; one movement per batch, at that batch's cost.
+        await takeStockFIFO(tx, {
+          wholesalerId,
+          productId,
+          quantity: -delta,
+          previousStock,
+          reason: reasonText,
+          referenceType: "MANUAL",
+          referenceId: null,
+          type: "ADJUSTMENT",
+        });
+
+        return {
+          product_id: productId,
+          type: "ADJUSTMENT",
+          quantity_change: delta,
+          previous_stock: previousStock,
+          new_stock: targetStock,
+          reason: reasonText,
+        };
+      }
+
+      // Stock added by hand is valued at its cost, not at the selling price:
+      // the price sent, else the last purchase price, else the cheapest vendor price.
+      let cost = costPrice;
+
+      if (cost === null) {
+        const lastReceived = batches.findLast((b) => b.purchase_order_id !== null);
+        if (lastReceived) cost = Number(lastReceived.unit_price);
+      }
+
+      if (cost === null) {
+        const vendorProduct = await tx.vendorProduct.findFirst({
+          where: {
+            product_id: productId,
+            is_active: true,
+            vendor: { wholesaler_id: wholesalerId, status: "Active" },
+          },
+          orderBy: [{ purchase_price: "asc" }, { vendor_id: "asc" }],
+          select: { purchase_price: true },
+        });
+        if (vendorProduct) cost = Number(vendorProduct.purchase_price);
+      }
+
+      // Nothing bought yet and no vendor: the selling price is all that is known.
+      if (cost === null) cost = Number(product.selling_price);
+
+      const batch = await tx.inventoryBatch.create({
+        data: {
+          wholesaler_id: wholesalerId,
+          product_id: productId,
+          unit_price: cost,
+          quantity: delta,
+        },
+      });
 
       return tx.stockMovement.create({
         data: {
           wholesaler_id: wholesalerId,
           product_id: productId,
-          batch_id: batchId,
+          batch_id: batch.id,
           type: "ADJUSTMENT",
           quantity_change: delta,
           previous_stock: previousStock,
           new_stock: targetStock,
-          unit_price: effectivePrice,
-          reason: String(reason).trim(),
+          unit_price: cost,
+          reason: reasonText,
           reference_type: "MANUAL",
         },
       });
-    });
+    }, TRANSACTION_OPTIONS);
 
     return res.status(200).json({
       success: true,
@@ -338,6 +411,13 @@ export const adjustStock = async (req, res) => {
       movement,
     });
   } catch (error) {
+    if (error.status === 400 || error.status === 409) {
+      return res.status(error.status).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
     console.error("Adjust stock error:", error);
     return res.status(500).json({
       success: false,

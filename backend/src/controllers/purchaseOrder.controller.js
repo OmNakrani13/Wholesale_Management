@@ -11,6 +11,7 @@ import {
   lockPurchaseOrder,
   getStockByProduct,
 } from "../utils/stock.js";
+import { createPurchaseInvoice } from "../utils/invoices.js";
 
 
 const VENDOR_SELECT = {
@@ -116,8 +117,8 @@ const getVendorMap = async (wholesalerId, vendorIds) => {
   return Object.fromEntries(vendors.map((v) => [v.id, v]));
 };
 
-const getWholesalerGst = async (wholesalerId) => {
-  const wholesaler = await prisma.wholesaler.findUnique({
+const getWholesalerGst = async (wholesalerId, db = prisma) => {
+  const wholesaler = await db.wholesaler.findUnique({
     where: { id: wholesalerId },
     select: { gst_number: true },
   });
@@ -173,6 +174,10 @@ export const getPurchaseOrderById = async (req, res) => {
       include: {
         ...ITEMS_INCLUDE,
         store_order: { select: { id: true, so_number: true } },
+        invoices: {
+          orderBy: { id: "asc" },
+          select: { id: true, invoice_number: true, invoice_date: true },
+        },
       },
     });
 
@@ -436,9 +441,35 @@ export const receivePurchaseOrder = async (req, res) => {
         stock.set(poItem.product_id, previousStock + quantity);
       }
 
+      const status = getReceiveStatus(po.items, close_remaining);
+
+      // A purchase invoice for what was received, at the prices paid.
+      if (receipts.length > 0) {
+        const ourGst = await getWholesalerGst(wholesalerId, tx);
+
+        const vendor = await tx.vendor.findUnique({
+          where: { id: po.vendor_id },
+          select: { gst_number: true },
+        });
+
+        await createPurchaseInvoice(tx, {
+          wholesalerId,
+          po,
+          lines: receipts.map(({ poItem, quantity, unitPrice }) => ({
+            product_id: poItem.product_id,
+            quantity,
+            unit_price: unitPrice,
+            gst_rate: poItem.gst_rate,
+          })),
+          interState: isInterState(ourGst, vendor?.gst_number),
+          last: status === "Received",
+          date: new Date(),
+        });
+      }
+
       return tx.purchaseOrder.update({
         where: { id: po.id },
-        data: { status: getReceiveStatus(po.items, close_remaining) },
+        data: { status },
         include: ITEMS_INCLUDE,
       });
     }, TRANSACTION_OPTIONS);

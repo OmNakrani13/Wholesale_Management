@@ -130,7 +130,7 @@ export default function Sidebar({
             <aside
                 aria-label="Main navigation"
                 className={`
-                    fixed inset-y-0 left-0 z-50
+                    fixed inset-y-0 left-0 z-50 print:hidden
                     flex h-dvh w-64 flex-col
                     border-r border-gray-200 bg-white
                     transition-transform duration-300

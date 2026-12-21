@@ -405,12 +405,12 @@ export default function Inventory() {
         if (stockFilter === "in_stock") {
 
             matchesStock =
-                stock > minStock && stock > 0;
+                stock >= minStock && stock > 0;
 
         } else if (stockFilter === "low_stock") {
 
             matchesStock =
-                stock > 0 && stock <= minStock;
+                stock > 0 && stock < minStock;
 
         } else if (stockFilter === "out_of_stock") {
 

@@ -52,6 +52,8 @@ model Wholesaler {
   stock_movements    StockMovement[]
   purchase_orders    PurchaseOrder[]
   store_orders       StoreOrder[]
+  sales_invoices     SalesInvoice[]
+  purchase_invoices  PurchaseInvoice[]
 
   @@map("wholesalers")
 }
@@ -80,6 +82,8 @@ model Product {
   stock_movements      StockMovement[]
   purchase_order_items PurchaseOrderItem[]
   store_order_items    StoreOrderItem[]
+  sales_invoice_items    SalesInvoiceItem[]
+  purchase_invoice_items PurchaseInvoiceItem[]
   wholesaler Wholesaler @relation(fields: [wholesaler_id], references: [id])
 
   @@unique([wholesaler_id, sku])
@@ -107,6 +111,7 @@ model Vendor {
   created_at     DateTime     @default(now())
   updated_at     DateTime     @updatedAt
   products       VendorProduct[]
+  purchase_invoices PurchaseInvoice[]
   wholesaler Wholesaler @relation(fields: [wholesaler_id], references: [id])
 
   @@unique([wholesaler_id, gst_number])
@@ -131,6 +136,7 @@ model Store {
 
   wholesaler Wholesaler @relation( fields: [wholesaler_id], references: [id] )
   store_orders StoreOrder[]
+  sales_invoices SalesInvoice[]
   @@unique([wholesaler_id, gst_number])
   @@index([wholesaler_id])
   @@index([wholesaler_id, store_name])
@@ -237,6 +243,7 @@ model PurchaseOrder {
   wholesaler  Wholesaler          @relation(fields: [wholesaler_id], references: [id])
   store_order StoreOrder?         @relation(fields: [store_order_id], references: [id], onDelete: SetNull)
   items       PurchaseOrderItem[]
+  invoices    PurchaseInvoice[]
 
   @@unique([wholesaler_id, po_number])
   @@index([wholesaler_id, status])
@@ -292,6 +299,7 @@ model StoreOrder {
   store           Store            @relation(fields: [store_id], references: [id])
   items           StoreOrderItem[]
   purchase_orders PurchaseOrder[]
+  invoices        SalesInvoice[]
 
   @@unique([wholesaler_id, so_number])
   @@index([wholesaler_id, status])
@@ -320,4 +328,89 @@ model StoreOrderItem {
   @@index([store_order_id])
   @@index([product_id])
   @@map("store_order_items")
+}
+
+// Sales invoice: made each time products of a store order are delivered.
+model SalesInvoice {
+  id             Int      @id @default(autoincrement())
+  wholesaler_id  Int
+  store_id       Int
+  store_order_id Int
+  invoice_number String
+  invoice_date   DateTime @default(now())
+  // This delivery's share of the store order's discount (₹).
+  discount       Decimal  @default(0) @db.Decimal(12, 2)
+  // IGST when the store is in another state; kept as it was on the invoice date.
+  is_inter_state Boolean  @default(false)
+  created_at     DateTime @default(now())
+
+  wholesaler  Wholesaler         @relation(fields: [wholesaler_id], references: [id])
+  store       Store              @relation(fields: [store_id], references: [id])
+  store_order StoreOrder         @relation(fields: [store_order_id], references: [id])
+  items       SalesInvoiceItem[]
+
+  @@unique([wholesaler_id, invoice_number])
+  @@index([wholesaler_id, invoice_date])
+  @@index([store_order_id])
+  @@map("sales_invoices")
+}
+
+model SalesInvoiceItem {
+  id               Int     @id @default(autoincrement())
+  sales_invoice_id Int
+  product_id       Int
+  quantity         Int
+  unit_price       Decimal @db.Decimal(12, 2)
+  discount_percent Decimal @default(0) @db.Decimal(5, 2)
+  gst_rate         Decimal @default(0) @db.Decimal(5, 2)
+  mrp              Decimal @default(0) @db.Decimal(12, 2)
+
+  sales_invoice SalesInvoice @relation(fields: [sales_invoice_id], references: [id], onDelete: Cascade)
+  product       Product      @relation(fields: [product_id], references: [id])
+
+  @@index([sales_invoice_id])
+  @@index([product_id])
+  @@map("sales_invoice_items")
+}
+
+// Purchase invoice: made each time products of a purchase order are received.
+model PurchaseInvoice {
+  id                Int      @id @default(autoincrement())
+  wholesaler_id     Int
+  vendor_id         Int
+  purchase_order_id Int
+  invoice_number    String
+  invoice_date      DateTime @default(now())
+  // This receipt's share of the purchase order's discount (₹).
+  discount          Decimal  @default(0) @db.Decimal(12, 2)
+  // IGST when the vendor is in another state; kept as it was on the invoice date.
+  is_inter_state    Boolean  @default(false)
+  created_at        DateTime @default(now())
+
+  wholesaler     Wholesaler            @relation(fields: [wholesaler_id], references: [id])
+  vendor         Vendor                @relation(fields: [vendor_id], references: [id])
+  purchase_order PurchaseOrder         @relation(fields: [purchase_order_id], references: [id])
+  items          PurchaseInvoiceItem[]
+
+  @@unique([wholesaler_id, invoice_number])
+  @@index([wholesaler_id, invoice_date])
+  @@index([purchase_order_id])
+  @@map("purchase_invoices")
+}
+
+model PurchaseInvoiceItem {
+  id                  Int     @id @default(autoincrement())
+  purchase_invoice_id Int
+  product_id          Int
+  quantity            Int
+  // Price paid at receiving.
+  unit_price          Decimal @db.Decimal(12, 2)
+  gst_rate            Decimal @default(0) @db.Decimal(5, 2)
+
+  purchase_invoice PurchaseInvoice @relation(fields: [purchase_invoice_id], references: [id], onDelete: Cascade)
+  product          Product         @relation(fields: [product_id], references: [id])
+
+  @@index([purchase_invoice_id])
+  @@index([product_id])
+  @@map("purchase_invoice_items")
 }

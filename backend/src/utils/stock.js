@@ -65,10 +65,11 @@ export const getStockByProduct = async (db, wholesalerId, productIds) => {
 // ========================================
 
 // Takes the quantity from the oldest batches first and records one
-// SALE movement per batch used. Returns the product's new stock.
+// movement per batch used (SALE, or ADJUSTMENT for a manual decrease),
+// at that batch's cost. Returns the product's new stock.
 export const takeStockFIFO = async (
   tx,
-  { wholesalerId, productId, quantity, previousStock, reason, referenceType, referenceId }
+  { wholesalerId, productId, quantity, previousStock, reason, referenceType, referenceId, type = "SALE" }
 ) => {
   const batches = await tx.inventoryBatch.findMany({
     where: {
@@ -97,7 +98,7 @@ export const takeStockFIFO = async (
       wholesaler_id: wholesalerId,
       product_id: productId,
       batch_id: batch.id,
-      type: "SALE",
+      type,
       quantity_change: -take,
       previous_stock: stock,
       new_stock: stock - take,
@@ -112,7 +113,9 @@ export const takeStockFIFO = async (
   }
 
   if (left > 0) {
-    const error = new Error("Not enough stock to deliver");
+    const error = new Error(
+      type === "SALE" ? "Not enough stock to deliver" : "Not enough stock"
+    );
     error.status = 409;
     throw error;
   }

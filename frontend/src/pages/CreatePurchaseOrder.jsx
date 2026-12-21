@@ -5,7 +5,10 @@ import {
 
 } from "react";
 
-import { useNavigate } from "react-router-dom";
+import {
+    useNavigate,
+    useSearchParams,
+} from "react-router-dom";
 
 import {
 
@@ -56,6 +59,8 @@ import {
 import { isInterStateGst } from "../utils/storeOrder.utils";
 
 import { getProfile } from "../services/profile.service";
+
+import { getPurchasePlan } from "../services/purchasePlanning.service";
 
 
 import PurchaseOrderItems from "../components/purchaseOrders/PurchaseOrderItems";
@@ -112,6 +117,17 @@ export default function CreatePurchaseOrder() {
     // Our GSTIN; with the vendor's it decides CGST + SGST or IGST.
     const [ourGstNumber, setOurGstNumber] =
         useState("");
+
+    // ?vendor=ID preselects a vendor; &from=planning also fills in
+    // the purchase plan's products for that vendor (done once).
+    const [searchParams] = useSearchParams();
+
+    const presetVendorId = searchParams.get("vendor") || "";
+
+    const fromPlanning = searchParams.get("from") === "planning";
+
+    const [presetDone, setPresetDone] =
+        useState(false);
 
 
     // ========================================
@@ -489,6 +505,127 @@ export default function CreatePurchaseOrder() {
         };
 
     }, [vendorId, accessToken]);
+
+
+    // ========================================
+    // Fill From Purchase Planning
+    // ========================================
+
+    useEffect(() => {
+
+        if (presetDone || loadingVendors || !presetVendorId) return;
+
+        let active = true;
+
+        const controller = new AbortController();
+
+
+        const applyPreset = async () => {
+
+            try {
+
+                // Only an active vendor can be preselected.
+                const vendorExists = vendors.some(
+                    (vendor) => String(vendor.id) === presetVendorId
+                );
+
+                if (!vendorExists) return;
+
+                let group = null;
+
+                if (fromPlanning) {
+
+                    const result = await getPurchasePlan(controller.signal);
+
+                    if (!active) return;
+
+                    group = result.plan?.groups?.find(
+                        (g) => String(g.vendor.id) === presetVendorId
+                    ) || null;
+
+                }
+
+                setValue(
+                    "vendor_id",
+                    presetVendorId,
+                    { shouldValidate: true }
+                );
+
+                if (group) {
+
+                    // Products, quantities and prices the plan suggests.
+                    replace(
+                        group.rows.map((row) => ({
+                            product_id: String(row.product_id),
+                            quantity: row.to_order,
+                            purchase_price: Number(row.price).toFixed(2),
+                        }))
+                    );
+
+                    // Same reason the plan shows:
+                    // "For store orders SO-1, SO-2 and min stock"
+                    const reasons = [];
+
+                    if (group.store_orders.length) {
+                        reasons.push(
+                            `store orders ${group.store_orders
+                                .map((order) => order.so_number)
+                                .join(", ")}`
+                        );
+                    }
+
+                    if (group.restock) {
+                        reasons.push("min stock");
+                    }
+
+                    if (reasons.length) {
+                        setValue("notes", `For ${reasons.join(" and ")}`);
+                    }
+
+                }
+
+            } catch (error) {
+
+                if (active && error.name !== "AbortError") {
+
+                    setVendorError(
+                        error.message ||
+                        "Failed to load the purchase plan"
+                    );
+
+                }
+
+            } finally {
+
+                if (active) {
+                    setPresetDone(true);
+                }
+
+            }
+
+        };
+
+
+        applyPreset();
+
+
+        return () => {
+
+            active = false;
+
+            controller.abort();
+
+        };
+
+    }, [
+        presetDone,
+        loadingVendors,
+        presetVendorId,
+        fromPlanning,
+        vendors,
+        setValue,
+        replace,
+    ]);
 
 
     // ========================================

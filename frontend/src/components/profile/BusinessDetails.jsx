@@ -39,7 +39,6 @@ export default function BusinessDetails({ business, onSave }) {
         formState: {
             errors,
             isSubmitting,
-            isDirty,
         },
 
     } = useForm({

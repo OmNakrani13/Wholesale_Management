@@ -85,7 +85,6 @@ export default function VendorProductModal({
     vendorId,
     vendorProduct,
     availableProducts,
-    accessToken,
     onClose,
     onSuccess,
 }) {
@@ -162,7 +161,6 @@ export default function VendorProductModal({
                 <RemoveConfirm
                     vendorId={vendorId}
                     vendorProduct={vendorProduct}
-                    accessToken={accessToken}
                     onClose={onClose}
                     onSuccess={onSuccess}
                     onBusy={setBusy}
@@ -175,7 +173,6 @@ export default function VendorProductModal({
                     vendorId={vendorId}
                     vendorProduct={vendorProduct}
                     availableProducts={availableProducts}
-                    accessToken={accessToken}
                     onClose={onClose}
                     onSuccess={onSuccess}
                     onBusy={setBusy}
@@ -199,7 +196,6 @@ function VendorProductForm({
     vendorId,
     vendorProduct,
     availableProducts,
-    accessToken,
     onClose,
     onSuccess,
     onBusy,
@@ -488,7 +484,6 @@ function VendorProductForm({
 function RemoveConfirm({
     vendorId,
     vendorProduct,
-    accessToken,
     onClose,
     onSuccess,
     onBusy,

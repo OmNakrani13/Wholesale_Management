@@ -483,6 +483,35 @@ export default function PurchaseOrderDetails() {
 
                     </p>
 
+                    {po.invoices?.length > 0 && (
+
+                        <p>
+
+                            Purchase Invoices:{" "}
+
+                            {po.invoices.map((invoice, index) => (
+
+                                <span key={invoice.id}>
+
+                                    {index > 0 && ", "}
+
+                                    <Link
+                                        to={`/purchase-invoices/${invoice.id}`}
+                                        className="whitespace-nowrap font-medium text-blue-600 hover:underline"
+                                    >
+
+                                        {invoice.invoice_number}
+
+                                    </Link>
+
+                                </span>
+
+                            ))}
+
+                        </p>
+
+                    )}
+
                 </InfoColumn>
 
 

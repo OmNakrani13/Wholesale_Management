@@ -29,7 +29,7 @@ function StockStatus({ stock, minStock }) {
 
         color = "bg-red-100 text-red-700";
 
-    } else if (stock <= minStock) {
+    } else if (stock < minStock) {
 
         label = "Low Stock";
 

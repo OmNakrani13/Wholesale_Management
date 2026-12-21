@@ -6,28 +6,6 @@ const phoneSchema = z
     .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number");
 
 
-// Personal Details
-
-export const personalDetailsSchema = z.object({
-
-    name: z.string()
-        .trim()
-        .min(2, "Name is required")
-        .max(100),
-
-    email: z.string()
-        .trim()
-        .email("Invalid email address"),
-
-    phone: phoneSchema,
-
-    address: z.string()
-        .trim()
-        .max(500, "Address is too long"),
-
-});
-
-
 // Business Details
 
 export const businessDetailsSchema = z.object({

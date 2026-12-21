@@ -1,5 +1,11 @@
 import prisma from "../config/prisma.js";
 
+import {
+    calculateOrderTotals,
+    lineAmount,
+    roundMoney,
+} from "../utils/orderTotals.js";
+
 
 // ========================================
 // Helper: Get Authenticated Wholesaler
@@ -69,15 +75,109 @@ const getStoreId = (id) => {
 // Helper: Format Store Response
 // ========================================
 
-const formatStore = (store) => ({
+const formatStore = (store, totals) => ({
 
     ...store,
 
-    total_orders: 0,
+    total_orders: totals?.get(store.id)?.total_orders ?? 0,
 
-    total_sales: 0,
+    total_sales: totals?.get(store.id)?.total_sales ?? 0,
 
 });
+
+
+// ========================================
+// Helper: Orders and Sales of Stores
+// ========================================
+
+// total_orders = every store order of the store
+// total_sales  = what was delivered: delivered quantities at the order's
+//                prices, its share of the order discount, plus GST
+const getStoreTotals = async (wholesalerId, storeIds) => {
+
+    const orders = await prisma.storeOrder.findMany({
+
+        where: {
+
+            wholesaler_id: wholesalerId,
+
+            store_id: {
+                in: storeIds,
+            },
+
+        },
+
+        select: {
+
+            store_id: true,
+
+            discount: true,
+
+            items: {
+
+                select: {
+                    quantity: true,
+                    delivered_qty: true,
+                    unit_price: true,
+                    discount_percent: true,
+                    gst_rate: true,
+                },
+
+            },
+
+        },
+
+    });
+
+    const totals = new Map();
+
+    for (const order of orders) {
+
+        const storeTotals = totals.get(order.store_id) || {
+            total_orders: 0,
+            total_sales: 0,
+        };
+
+        storeTotals.total_orders += 1;
+
+        const delivered = order.items
+            .filter((item) => item.delivered_qty > 0)
+            .map((item) => ({
+                ...item,
+                quantity: item.delivered_qty,
+            }));
+
+        if (delivered.length) {
+
+            const orderSubtotal = order.items.reduce(
+                (total, item) => total + lineAmount(item),
+                0
+            );
+
+            const deliveredSubtotal = delivered.reduce(
+                (total, item) => total + lineAmount(item),
+                0
+            );
+
+            // The order discount is shared out in proportion to what was delivered.
+            const discount = orderSubtotal
+                ? roundMoney(Number(order.discount) * deliveredSubtotal / orderSubtotal)
+                : 0;
+
+            storeTotals.total_sales = roundMoney(
+                storeTotals.total_sales +
+                calculateOrderTotals(delivered, discount).grand_total
+            );
+
+        }
+
+        totals.set(order.store_id, storeTotals);
+
+    }
+
+    return totals;
+
+};
 
 
 // ========================================
@@ -164,13 +264,18 @@ export const getStores = async (req, res) => {
 
         });
 
+        const totals = await getStoreTotals(
+            wholesaler.id,
+            stores.map((store) => store.id)
+        );
+
         return res.status(200).json({
 
             success: true,
 
             total: stores.length,
 
-            stores: stores.map(formatStore),
+            stores: stores.map((store) => formatStore(store, totals)),
 
         });
 
@@ -222,11 +327,13 @@ export const getStoreById = async (req, res) => {
 
         }
 
+        const totals = await getStoreTotals(wholesaler.id, [store.id]);
+
         return res.status(200).json({
 
             success: true,
 
-            store: formatStore(store),
+            store: formatStore(store, totals),
 
         });
 
@@ -379,6 +486,8 @@ export const updateStore = async (req, res) => {
 
         });
 
+        const totals = await getStoreTotals(wholesaler.id, [store.id]);
+
 
         return res.status(200).json({
 
@@ -386,7 +495,7 @@ export const updateStore = async (req, res) => {
 
             message: "Store updated successfully",
 
-            store: formatStore(store),
+            store: formatStore(store, totals),
 
         });
 

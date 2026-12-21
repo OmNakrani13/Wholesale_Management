@@ -2,29 +2,6 @@ import prisma from "../config/prisma.js";
 
 import bcrypt from "bcrypt";
 
-
-// ========================================
-// Safe User Selection
-// ========================================
-
-const userSelect = {
-
-    id: true,
-    name: true,
-    email: true,
-    phone: true,
-    address: true,
-    last_login_at: true,
-    createdAt: true,
-    updatedAt: true,
-
-};
-
-
-// ========================================
-// Safe Wholesaler Selection
-// ========================================
-
 const wholesalerSelect = {
 
     id: true,
@@ -38,53 +15,6 @@ const wholesalerSelect = {
 
 };
 
-
-// ========================================
-// Get Authorized Wholesaler
-// ========================================
-
-const getWholesaler = async (userId) => {
-
-    const wholesalers = await prisma.wholesaler.findMany({
-
-        where: {
-
-            user_id: userId,
-
-        },
-
-        select: {
-
-            id: true,
-
-        },
-
-        take: 2,
-
-    });
-
-
-    if (wholesalers.length !== 1) {
-
-        const error = new Error(
-            "Authorized wholesale business required"
-        );
-
-        error.status = 403;
-
-        throw error;
-
-    }
-
-
-    return wholesalers[0];
-
-};
-
-
-// ========================================
-// Common Error Handler
-// ========================================
 
 const handleError = (res, error) => {
 
@@ -101,19 +31,6 @@ const handleError = (res, error) => {
     }
 
 
-    if (error.status === 403) {
-
-        return res.status(403).json({
-
-            success: false,
-
-            message: error.message,
-
-        });
-
-    }
-
-
     console.error("Profile controller error:", error);
 
 
@@ -124,67 +41,6 @@ const handleError = (res, error) => {
         message: "Internal server error",
 
     });
-
-};
-
-
-// ========================================
-// Update Personal Details
-// PATCH /api/profile/personal
-// ========================================
-
-export const updatePersonalDetails = async (req, res) => {
-
-    try {
-
-        const userId = req.user.userId;
-
-
-        const {
-
-            name,
-            phone,
-            address,
-
-        } = req.body;
-
-
-        const user = await prisma.user.update({
-
-            where: {
-
-                id: userId,
-
-            },
-
-            data: {
-
-                name,
-                phone,
-                address,
-
-            },
-
-            select: userSelect,
-
-        });
-
-
-        return res.status(200).json({
-
-            success: true,
-
-            message: "Personal details updated successfully",
-
-            user,
-
-        });
-
-    } catch (error) {
-
-        return handleError(res, error);
-
-    }
 
 };
 

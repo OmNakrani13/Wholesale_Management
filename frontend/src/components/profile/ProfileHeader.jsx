@@ -1,4 +1,4 @@
-import { Building2, Mail, UserRound } from "lucide-react";
+import { Mail, UserRound } from "lucide-react";
 
 export default function ProfileHeader({ user, business }) {
 

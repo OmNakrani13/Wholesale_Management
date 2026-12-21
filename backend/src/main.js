@@ -13,6 +13,9 @@ import storeRoutes from "./routes/store.routes.js";
 import inventoryRoutes from "./routes/inventory.routes.js";
 import purchaseOrderRoutes from "./routes/purchaseOrder.routes.js";
 import storeOrderRoutes from "./routes/storeOrder.routes.js";
+import invoiceRoutes from "./routes/invoice.routes.js";
+import dashboardRoutes from "./routes/dashboard.routes.js";
+import purchasePlanningRoutes from "./routes/purchasePlanning.routes.js";
 
 const app = express();
 
@@ -55,6 +58,9 @@ app.use("/api/stores", storeRoutes);
 app.use("/api/inventory", inventoryRoutes);
 app.use("/api/purchase-orders", purchaseOrderRoutes);
 app.use("/api/store-orders", storeOrderRoutes);
+app.use("/api/invoices", invoiceRoutes);
+app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/purchase-planning", purchasePlanningRoutes);
 
 
 

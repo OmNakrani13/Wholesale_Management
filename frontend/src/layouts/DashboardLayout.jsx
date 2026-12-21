@@ -21,6 +21,8 @@ const pageDetails = {
     "/store-orders": ["Sales Management", "Store Orders"],
     "/sales-reports": ["Reports", "Sales & Invoices"],
     "/purchase-invoice-reports": ["Reports", "Purchase Invoice Reports"],
+    "/sales-invoices": ["Reports", "Sales & Invoices", "Sales Invoice"],
+    "/purchase-invoices": ["Reports", "Purchase Invoice Reports", "Purchase Invoice"],
     "/profile": ["Profile"],
 };
 
@@ -61,17 +63,17 @@ export default function DashboardLayout() {
     if (!sessionReady) return null;
 
     return (
-        <div className="min-h-screen bg-gray-50">
+        <div className="min-h-screen bg-gray-50 print:bg-white">
 
             <Sidebar
                 isOpen={sidebarOpen}
                 onClose={() => setSidebarOpen(false)}
             />
 
-            <div className="min-w-0 lg:ml-64">
+            <div className="min-w-0 lg:ml-64 print:ml-0">
 
                 {/* Common Topbar */}
-                <header className="sticky top-0 z-30 flex min-h-16 items-center gap-4 border-b border-gray-200 bg-white px-5 lg:px-7">
+                <header className="sticky top-0 z-30 flex min-h-16 items-center gap-4 border-b border-gray-200 bg-white px-5 lg:px-7 print:hidden">
 
                     <button
                         type="button"
@@ -120,7 +122,7 @@ export default function DashboardLayout() {
                 </header>
 
                 {/* Dynamic Page Content */}
-                <main className="min-w-0 p-4 sm:p-6">
+                <main className="min-w-0 p-4 sm:p-6 print:p-0">
 
                     <Outlet />
 
