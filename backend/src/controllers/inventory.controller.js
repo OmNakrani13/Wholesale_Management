@@ -1,4 +1,5 @@
 import prisma from "../config/prisma.js";
+import { lockProducts } from "../utils/stock.js";
 
 /**
  * Compute total stock and value for a product from its price batches.
@@ -86,6 +87,7 @@ export const getInventory = async (req, res) => {
         unit: true,
         selling_price: true,
         mrp: true,
+        gst_rate: true,
         min_stock: true,
         status: true,
         inventory_batches: {
@@ -116,6 +118,7 @@ export const getInventory = async (req, res) => {
         unit: product.unit,
         selling_price: Number(product.selling_price),
         mrp: Number(product.mrp),
+        gst_rate: Number(product.gst_rate),
         min_stock: product.min_stock,
         status: product.status,
         available_stock: current_stock,
@@ -171,6 +174,36 @@ export const getStockMovements = async (req, res) => {
       }),
     ]);
 
+    // Show order numbers instead of IDs.
+    const idsOf = (type) =>
+      movements
+        .filter((m) => m.reference_type === type && m.reference_id)
+        .map((m) => m.reference_id);
+
+    const [purchaseOrders, storeOrders] = await Promise.all([
+      prisma.purchaseOrder.findMany({
+        where: { wholesaler_id: wholesalerId, id: { in: idsOf("PURCHASE_ORDER") } },
+        select: { id: true, po_number: true },
+      }),
+      prisma.storeOrder.findMany({
+        where: { wholesaler_id: wholesalerId, id: { in: idsOf("STORE_ORDER") } },
+        select: { id: true, so_number: true },
+      }),
+    ]);
+
+    const poNumbers = new Map(purchaseOrders.map((po) => [po.id, po.po_number]));
+    const soNumbers = new Map(storeOrders.map((so) => [so.id, so.so_number]));
+
+    const referenceOf = (m) => {
+      if (m.reference_type === "PURCHASE_ORDER" && m.reference_id) {
+        return poNumbers.get(m.reference_id) || `PO #${m.reference_id}`;
+      }
+      if (m.reference_type === "STORE_ORDER" && m.reference_id) {
+        return soNumbers.get(m.reference_id) || `SO #${m.reference_id}`;
+      }
+      return "Manual";
+    };
+
     return res.status(200).json({
       success: true,
       movements: movements.map((m) => ({
@@ -179,10 +212,7 @@ export const getStockMovements = async (req, res) => {
         movement_type: m.quantity_change >= 0 ? "IN" : "OUT",
         quantity: Math.abs(m.quantity_change),
         remaining_stock: m.new_stock,
-        reference_order:
-          m.reference_type === "PURCHASE_ORDER" && m.reference_id
-            ? `PO #${m.reference_id}`
-            : "Manual",
+        reference_order: referenceOf(m),
         unit_price: m.unit_price !== null ? Number(m.unit_price) : null,
       })),
       pagination: {
@@ -242,6 +272,9 @@ export const adjustStock = async (req, res) => {
     }
 
     const movement = await prisma.$transaction(async (tx) => {
+      // Deliveries change the same batches; wait for them to finish.
+      await lockProducts(tx, [productId]);
+
       const batches = await tx.inventoryBatch.findMany({
         where: { wholesaler_id: wholesalerId, product_id: productId },
         orderBy: { created_at: "asc" },

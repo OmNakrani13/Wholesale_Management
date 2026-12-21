@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import {
     Plus,
@@ -87,6 +87,8 @@ export default function PurchaseOrders({
 
     const navigate = useNavigate();
 
+    const location = useLocation();
+
     const { loading: authLoading } = useAuth();
 
 
@@ -121,8 +123,9 @@ export default function PurchaseOrders({
     const [serverError, setServerError] =
         useState("");
 
+    // Shown after creating a purchase order.
     const [successMessage, setSuccessMessage] =
-        useState("");
+        useState(location.state?.successMessage || "");
 
     const [refreshKey, setRefreshKey] =
         useState(0);

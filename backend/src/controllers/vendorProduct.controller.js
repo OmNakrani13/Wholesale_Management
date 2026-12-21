@@ -21,6 +21,8 @@ const PRODUCT_INCLUDE = {
 
             status: true,
 
+            gst_rate: true,
+
         },
 
     },
@@ -660,19 +662,68 @@ export const getVendorPurchaseOrders = async (req, res) => {
 
     try {
 
-        await getAuthorizedVendor(req);
+        const { vendor, wholesaler } = await getAuthorizedVendor(req);
 
 
-        // Temporary response until the Purchase Order
-        // module is implemented.
+        const orders = await prisma.purchaseOrder.findMany({
+
+            where: {
+
+                wholesaler_id: wholesaler.id,
+
+                vendor_id: vendor.id,
+
+            },
+
+            orderBy: {
+                created_at: "desc",
+            },
+
+            select: {
+
+                id: true,
+
+                po_number: true,
+
+                order_date: true,
+
+                status: true,
+
+                total_amount: true,
+
+                items: {
+                    select: {
+                        ordered_qty: true,
+                    },
+                },
+
+            },
+
+        });
+
 
         return res.status(200).json({
 
             success: true,
 
-            total: 0,
+            total: orders.length,
 
-            orders: [],
+            orders: orders.map(({ items, ...order }) => ({
+
+                ...order,
+
+                status: order.status.replace("_", " "),
+
+                total_amount: Number(order.total_amount),
+
+                total_items: items.length,
+
+                total_quantity: items.reduce(
+                    (total, item) => total + item.ordered_qty,
+                    0
+                ),
+
+            })),
 
         });
 

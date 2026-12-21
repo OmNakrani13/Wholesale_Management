@@ -12,6 +12,7 @@ import vendorRoutes from "./routes/vendor.routes.js";
 import storeRoutes from "./routes/store.routes.js";
 import inventoryRoutes from "./routes/inventory.routes.js";
 import purchaseOrderRoutes from "./routes/purchaseOrder.routes.js";
+import storeOrderRoutes from "./routes/storeOrder.routes.js";
 
 const app = express();
 
@@ -53,6 +54,7 @@ app.use("/api/vendors", vendorRoutes);
 app.use("/api/stores", storeRoutes);
 app.use("/api/inventory", inventoryRoutes);
 app.use("/api/purchase-orders", purchaseOrderRoutes);
+app.use("/api/store-orders", storeOrderRoutes);
 
 
 

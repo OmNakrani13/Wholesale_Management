@@ -1,5 +1,10 @@
 import express from "express";
 import { authenticate } from "../middleware/auth.middleware.js";
+import { validate } from "../middleware/validate.middleware.js";
+import {
+  createPurchaseOrderSchema,
+  receivePurchaseOrderSchema,
+} from "../schemas/purchaseOrder.schema.js";
 import {
   getPurchaseOrders,
   getPurchaseOrderById,
@@ -14,8 +19,8 @@ router.use(authenticate);
 
 router.get("/", getPurchaseOrders);
 router.get("/:id", getPurchaseOrderById);
-router.post("/", createPurchaseOrder);
+router.post("/", validate(createPurchaseOrderSchema), createPurchaseOrder);
 router.patch("/:id/cancel", cancelPurchaseOrder);
-router.post("/:id/receive", receivePurchaseOrder);
+router.post("/:id/receive", validate(receivePurchaseOrderSchema), receivePurchaseOrder);
 
 export default router;

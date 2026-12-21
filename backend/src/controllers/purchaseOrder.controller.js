@@ -1,5 +1,83 @@
 import prisma from "../config/prisma.js";
 
+import {
+  calculateOrderTotals,
+  isInterState,
+} from "../utils/orderTotals.js";
+
+import {
+  TRANSACTION_OPTIONS,
+  lockProducts,
+  lockPurchaseOrder,
+  getStockByProduct,
+} from "../utils/stock.js";
+
+
+const VENDOR_SELECT = {
+  id: true,
+  vendor_name: true,
+  contact_person: true,
+  phone: true,
+  email: true,
+  gst_number: true,
+  address: true,
+};
+
+const ITEMS_INCLUDE = {
+  items: {
+    orderBy: { id: "asc" },
+    include: {
+      product: {
+        select: { id: true, name: true, sku: true, unit: true },
+      },
+    },
+  },
+};
+
+// A purchase order can still bring stock while it is Pending or Partially Received.
+const OPEN_STATUSES = ["Pending", "Partially_Received"];
+
+
+const createError = (status, message) => {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+};
+
+const getId = (value) => {
+  const id = Number(value);
+
+  if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) {
+    throw createError(400, "Invalid purchase order ID");
+  }
+
+  return id;
+};
+
+const handleError = (res, error, label, fallback) => {
+  if (error.status) {
+    return res.status(error.status).json({
+      success: false,
+      message: error.message,
+    });
+  }
+
+  if (error.code === "P2002") {
+    return res.status(409).json({
+      success: false,
+      message: "Another order was saved at the same moment. Please try again.",
+    });
+  }
+
+  console.error(`${label}:`, error);
+
+  return res.status(500).json({
+    success: false,
+    message: fallback,
+  });
+};
+
+
 const formatStatus = (status) =>
   status === "Partially_Received"
     ? "Partially Received"
@@ -7,16 +85,56 @@ const formatStatus = (status) =>
       ? "Partially Closed"
       : status;
 
-const formatPO = (po, vendorMap = {}) => ({
-  ...po,
-  status: formatStatus(po.status),
-  total_amount: Number(po.total_amount),
-  vendor: vendorMap[po.vendor_id] || null,
-  items: (po.items || []).map((item) => ({
+const formatPO = (po, vendorMap = {}) => {
+  const items = (po.items || []).map((item) => ({
     ...item,
     unit_price: Number(item.unit_price),
-  })),
-});
+    gst_rate: Number(item.gst_rate),
+    remaining_qty: Math.max(0, item.ordered_qty - item.received_qty),
+  }));
+
+  return {
+    ...po,
+    status: formatStatus(po.status),
+    discount: Number(po.discount),
+    total_amount: Number(po.total_amount),
+    vendor: vendorMap[po.vendor_id] || null,
+    vendor_name: vendorMap[po.vendor_id]?.vendor_name || "",
+    total_items: items.length,
+    total_quantity: items.reduce((total, item) => total + item.ordered_qty, 0),
+    received_quantity: items.reduce((total, item) => total + item.received_qty, 0),
+    items,
+  };
+};
+
+const getVendorMap = async (wholesalerId, vendorIds) => {
+  const vendors = await prisma.vendor.findMany({
+    where: { wholesaler_id: wholesalerId, id: { in: [...new Set(vendorIds)] } },
+    select: VENDOR_SELECT,
+  });
+
+  return Object.fromEntries(vendors.map((v) => [v.id, v]));
+};
+
+const getWholesalerGst = async (wholesalerId) => {
+  const wholesaler = await prisma.wholesaler.findUnique({
+    where: { id: wholesalerId },
+    select: { gst_number: true },
+  });
+
+  return wholesaler?.gst_number || "";
+};
+
+// Pending -> Partially Received -> Received, from the received quantities.
+const getReceiveStatus = (items, closeRemaining) => {
+  const allReceived = items.every((i) => i.received_qty >= i.ordered_qty);
+  const anyReceived = items.some((i) => i.received_qty > 0);
+
+  if (allReceived) return "Received";
+  if (closeRemaining) return anyReceived ? "Partially_Closed" : "Cancelled";
+  return anyReceived ? "Partially_Received" : "Pending";
+};
+
 
 export const getPurchaseOrders = async (req, res) => {
   try {
@@ -26,19 +144,11 @@ export const getPurchaseOrders = async (req, res) => {
       prisma.purchaseOrder.findMany({
         where: { wholesaler_id: wholesalerId },
         orderBy: { created_at: "desc" },
-        include: {
-          items: {
-            include: {
-              product: {
-                select: { id: true, name: true, sku: true, unit: true },
-              },
-            },
-          },
-        },
+        include: ITEMS_INCLUDE,
       }),
       prisma.vendor.findMany({
         where: { wholesaler_id: wholesalerId },
-        select: { id: true, name: true, company_name: true, phone: true },
+        select: VENDOR_SELECT,
       }),
     ]);
 
@@ -46,148 +156,130 @@ export const getPurchaseOrders = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      purchase_orders: orders.map((po) => formatPO(po, vendorMap)),
+      orders: orders.map((po) => formatPO(po, vendorMap)),
     });
   } catch (error) {
-    console.error("Get purchase orders error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch purchase orders",
-    });
+    return handleError(res, error, "Get purchase orders error", "Failed to fetch purchase orders");
   }
 };
 
 export const getPurchaseOrderById = async (req, res) => {
   try {
     const wholesalerId = req.user.userId;
-    const id = Number(req.params.id);
-
-    if (!Number.isSafeInteger(id) || id <= 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid purchase order ID",
-      });
-    }
+    const id = getId(req.params.id);
 
     const po = await prisma.purchaseOrder.findFirst({
       where: { id, wholesaler_id: wholesalerId },
       include: {
-        items: {
-          include: {
-            product: {
-              select: { id: true, name: true, sku: true, unit: true },
-            },
-          },
-        },
+        ...ITEMS_INCLUDE,
+        store_order: { select: { id: true, so_number: true } },
       },
     });
 
     if (!po) {
-      return res.status(404).json({
-        success: false,
-        message: "Purchase order not found",
-      });
+      throw createError(404, "Purchase order not found");
     }
 
-    const vendor = await prisma.vendor.findFirst({
-      where: { id: po.vendor_id, wholesaler_id: wholesalerId },
-      select: { id: true, name: true, company_name: true, phone: true, email: true },
-    });
+    const [vendorMap, ourGst, stock] = await Promise.all([
+      getVendorMap(wholesalerId, [po.vendor_id]),
+      getWholesalerGst(wholesalerId),
+      getStockByProduct(prisma, wholesalerId, po.items.map((i) => i.product_id)),
+    ]);
+
+    const formatted = formatPO(po, vendorMap);
+
+    formatted.items = formatted.items.map((item) => ({
+      ...item,
+      available_stock: stock.get(item.product_id) || 0,
+    }));
+
+    formatted.totals = calculateOrderTotals(
+      formatted.items.map((item) => ({
+        quantity: item.ordered_qty,
+        unit_price: item.unit_price,
+        gst_rate: item.gst_rate,
+      })),
+      formatted.discount,
+      isInterState(ourGst, formatted.vendor?.gst_number)
+    );
 
     return res.status(200).json({
       success: true,
-      purchase_order: formatPO(po, vendor ? { [vendor.id]: vendor } : {}),
+      purchase_order: formatted,
     });
   } catch (error) {
-    console.error("Get purchase order error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch purchase order",
-    });
+    return handleError(res, error, "Get purchase order error", "Failed to fetch purchase order");
   }
 };
 
 export const createPurchaseOrder = async (req, res) => {
   try {
     const wholesalerId = req.user.userId;
-    const { vendor_id, expected_date, notes = "", items } = req.body;
-
-    const vendorId = Number(vendor_id);
-    if (!Number.isSafeInteger(vendorId) || vendorId <= 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Valid vendor_id is required",
-      });
-    }
-
-    if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: "At least one item is required",
-      });
-    }
+    const { vendor_id, order_date, expected_date, notes, discount, items } = req.body;
 
     const vendor = await prisma.vendor.findFirst({
-      where: { id: vendorId, wholesaler_id: wholesalerId },
-      select: { id: true, name: true, company_name: true },
+      where: { id: vendor_id, wholesaler_id: wholesalerId },
+      select: { ...VENDOR_SELECT, status: true },
     });
 
     if (!vendor) {
-      return res.status(404).json({
-        success: false,
-        message: "Vendor not found",
-      });
+      throw createError(404, "Vendor not found");
     }
 
-    let totalAmount = 0;
-    const normalizedItems = items.map((item) => {
-      const productId = Number(item.product_id);
-      const orderedQty = Number(item.ordered_qty ?? item.quantity);
-      const unitPrice = Number(item.unit_price ?? item.purchase_price);
+    if (vendor.status !== "Active") {
+      throw createError(400, "Purchase orders can only be created for active vendors");
+    }
 
-      if (
-        !Number.isSafeInteger(productId) ||
-        productId <= 0 ||
-        !Number.isSafeInteger(orderedQty) ||
-        orderedQty <= 0 ||
-        !Number.isFinite(unitPrice) ||
-        unitPrice < 0
-      ) {
-        throw new Error("INVALID_ITEM");
-      }
-
-      totalAmount += orderedQty * unitPrice;
-
-      return {
-        product_id: productId,
-        ordered_qty: orderedQty,
-        unit_price: unitPrice,
-      };
+    // Every product must be an active product this vendor supplies.
+    const vendorProducts = await prisma.vendorProduct.findMany({
+      where: {
+        vendor_id: vendor.id,
+        is_active: true,
+        product_id: { in: items.map((item) => item.product_id) },
+        product: { wholesaler_id: wholesalerId, status: "Active" },
+      },
+      select: {
+        product_id: true,
+        product: { select: { gst_rate: true } },
+      },
     });
 
-    const poNumber = `PO-${Date.now()}`;
+    const gstRates = new Map(
+      vendorProducts.map((vp) => [vp.product_id, Number(vp.product.gst_rate)])
+    );
+
+    if (items.some((item) => !gstRates.has(item.product_id))) {
+      throw createError(400, "One or more products are not supplied by this vendor");
+    }
+
+    const lines = items.map((item) => ({
+      product_id: item.product_id,
+      ordered_qty: item.quantity,
+      unit_price: item.purchase_price,
+      gst_rate: gstRates.get(item.product_id),
+    }));
+
+    const totals = calculateOrderTotals(
+      lines.map((line) => ({ ...line, quantity: line.ordered_qty })),
+      discount,
+      isInterState(await getWholesalerGst(wholesalerId), vendor.gst_number)
+    );
 
     const created = await prisma.purchaseOrder.create({
       data: {
         wholesaler_id: wholesalerId,
-        vendor_id: vendorId,
-        po_number: poNumber,
+        vendor_id: vendor.id,
+        po_number: `PO-${Date.now()}`,
+        order_date: new Date(order_date),
         expected_date: expected_date ? new Date(expected_date) : null,
-        notes: String(notes || "").trim(),
-        total_amount: totalAmount,
+        notes,
+        discount: totals.discount,
+        total_amount: totals.grand_total,
         items: {
-          create: normalizedItems,
+          create: lines,
         },
       },
-      include: {
-        items: {
-          include: {
-            product: {
-              select: { id: true, name: true, sku: true, unit: true },
-            },
-          },
-        },
-      },
+      include: ITEMS_INCLUDE,
     });
 
     return res.status(201).json({
@@ -196,129 +288,131 @@ export const createPurchaseOrder = async (req, res) => {
       purchase_order: formatPO(created, { [vendor.id]: vendor }),
     });
   } catch (error) {
-    if (error.message === "INVALID_ITEM") {
-      return res.status(400).json({
-        success: false,
-        message: "Each item must have valid product_id, ordered_qty, and unit_price",
-      });
-    }
-    console.error("Create purchase order error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Failed to create purchase order",
-    });
+    return handleError(res, error, "Create purchase order error", "Failed to create purchase order");
   }
 };
 
+// Pending: the whole order is cancelled.
+// Partially Received: the rest is closed and the order becomes Partially Closed.
 export const cancelPurchaseOrder = async (req, res) => {
   try {
     const wholesalerId = req.user.userId;
-    const id = Number(req.params.id);
+    const id = getId(req.params.id);
 
-    const po = await prisma.purchaseOrder.findFirst({
-      where: { id, wholesaler_id: wholesalerId },
-      select: { id: true, status: true },
-    });
+    const updated = await prisma.$transaction(async (tx) => {
+      await lockPurchaseOrder(tx, id);
 
-    if (!po) {
-      return res.status(404).json({
-        success: false,
-        message: "Purchase order not found",
+      const po = await tx.purchaseOrder.findFirst({
+        where: { id, wholesaler_id: wholesalerId },
+        select: { id: true, status: true },
       });
-    }
 
-    if (po.status !== "Pending") {
-      return res.status(400).json({
-        success: false,
-        message: "Only pending purchase orders can be cancelled",
+      if (!po) {
+        throw createError(404, "Purchase order not found");
+      }
+
+      if (!OPEN_STATUSES.includes(po.status)) {
+        throw createError(400, `A ${formatStatus(po.status)} purchase order cannot be cancelled`);
+      }
+
+      return tx.purchaseOrder.update({
+        where: { id: po.id },
+        data: {
+          status: po.status === "Pending" ? "Cancelled" : "Partially_Closed",
+        },
+        include: ITEMS_INCLUDE,
       });
-    }
+    }, TRANSACTION_OPTIONS);
 
-    const updated = await prisma.purchaseOrder.update({
-      where: { id: po.id },
-      data: { status: "Cancelled" },
-    });
+    const vendorMap = await getVendorMap(wholesalerId, [updated.vendor_id]);
 
     return res.status(200).json({
       success: true,
       message: "Purchase order cancelled",
-      purchase_order: formatPO(updated),
+      purchase_order: formatPO(updated, vendorMap),
     });
   } catch (error) {
-    console.error("Cancel purchase order error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Failed to cancel purchase order",
-    });
+    return handleError(res, error, "Cancel purchase order error", "Failed to cancel purchase order");
   }
 };
 
+// Each received line becomes its own stock batch with the price paid,
+// so the same product bought at different prices is kept apart.
 export const receivePurchaseOrder = async (req, res) => {
   try {
     const wholesalerId = req.user.userId;
-    const id = Number(req.params.id);
-    const { items = [], close_remaining = false } = req.body;
-
-    const po = await prisma.purchaseOrder.findFirst({
-      where: { id, wholesaler_id: wholesalerId },
-      include: { items: true },
-    });
-
-    if (!po) {
-      return res.status(404).json({
-        success: false,
-        message: "Purchase order not found",
-      });
-    }
-
-    if (po.status === "Cancelled" || po.status === "Received" || po.status === "Partially_Closed") {
-      return res.status(400).json({
-        success: false,
-        message: `Cannot receive items for a ${formatStatus(po.status)} purchase order`,
-      });
-    }
+    const id = getId(req.params.id);
+    const { items, close_remaining } = req.body;
 
     const updated = await prisma.$transaction(async (tx) => {
+      await lockPurchaseOrder(tx, id);
+
+      const po = await tx.purchaseOrder.findFirst({
+        where: { id, wholesaler_id: wholesalerId },
+        include: { items: true },
+      });
+
+      if (!po) {
+        throw createError(404, "Purchase order not found");
+      }
+
+      if (!OPEN_STATUSES.includes(po.status)) {
+        throw createError(400, `Cannot receive items for a ${formatStatus(po.status)} purchase order`);
+      }
+
+      const receipts = [];
+
       for (const entry of items) {
-        const qty = Number(entry.received_qty ?? entry.quantity ?? 0);
-        if (!Number.isSafeInteger(qty) || qty <= 0) continue;
+        if (entry.received_qty === 0) continue;
 
-        const poItem = po.items.find(
-          (i) =>
-            (entry.item_id && i.id === Number(entry.item_id)) ||
-            (entry.product_id && i.product_id === Number(entry.product_id))
-        );
+        const poItem = po.items.find((i) => i.id === entry.item_id);
 
-        if (!poItem) continue;
+        if (!poItem) {
+          throw createError(400, "Item does not belong to this purchase order");
+        }
+
+        if (receipts.some((r) => r.poItem.id === poItem.id)) {
+          throw createError(400, "Each product can be received only once per request");
+        }
 
         const remaining = poItem.ordered_qty - poItem.received_qty;
-        const acceptQty = Math.min(qty, remaining);
-        if (acceptQty <= 0) continue;
 
-        const unitPrice =
-          entry.unit_price !== undefined && entry.unit_price !== null
-            ? Number(entry.unit_price)
-            : Number(poItem.unit_price);
+        if (entry.received_qty > remaining) {
+          throw createError(400, `You can receive at most ${remaining} more of this product`);
+        }
+
+        receipts.push({
+          poItem,
+          quantity: entry.received_qty,
+          unitPrice: entry.unit_price ?? Number(poItem.unit_price),
+        });
+      }
+
+      if (receipts.length === 0 && !close_remaining) {
+        throw createError(400, "Enter a receiving quantity for at least one product");
+      }
+
+      const productIds = receipts.map((r) => r.poItem.product_id);
+
+      await lockProducts(tx, productIds);
+
+      const stock = await getStockByProduct(tx, wholesalerId, productIds);
+
+      for (const { poItem, quantity, unitPrice } of receipts) {
+        const previousStock = stock.get(poItem.product_id) || 0;
 
         await tx.purchaseOrderItem.update({
           where: { id: poItem.id },
-          data: { received_qty: poItem.received_qty + acceptQty },
+          data: { received_qty: { increment: quantity } },
         });
 
-        const existingBatches = await tx.inventoryBatch.findMany({
-          where: { wholesaler_id: wholesalerId, product_id: poItem.product_id },
-          select: { quantity: true },
-        });
-        const previousStock = existingBatches.reduce((s, b) => s + b.quantity, 0);
-
-        // Create a dedicated batch for this price & PO receipt
         const batch = await tx.inventoryBatch.create({
           data: {
             wholesaler_id: wholesalerId,
             product_id: poItem.product_id,
             purchase_order_id: po.id,
             unit_price: unitPrice,
-            quantity: acceptQty,
+            quantity,
           },
         });
 
@@ -328,60 +422,35 @@ export const receivePurchaseOrder = async (req, res) => {
             product_id: poItem.product_id,
             batch_id: batch.id,
             type: "PURCHASE_RECEIPT",
-            quantity_change: acceptQty,
+            quantity_change: quantity,
             previous_stock: previousStock,
-            new_stock: previousStock + acceptQty,
+            new_stock: previousStock + quantity,
             unit_price: unitPrice,
             reason: `Received from ${po.po_number}`,
             reference_type: "PURCHASE_ORDER",
             reference_id: po.id,
           },
         });
-      }
 
-      const refreshedItems = await tx.purchaseOrderItem.findMany({
-        where: { purchase_order_id: po.id },
-      });
-
-      const allReceived = refreshedItems.every(
-        (i) => i.received_qty >= i.ordered_qty
-      );
-      const anyReceived = refreshedItems.some((i) => i.received_qty > 0);
-
-      let nextStatus = po.status;
-      if (allReceived) {
-        nextStatus = "Received";
-      } else if (close_remaining) {
-        nextStatus = "Partially_Closed";
-      } else if (anyReceived) {
-        nextStatus = "Partially_Received";
+        poItem.received_qty += quantity;
+        stock.set(poItem.product_id, previousStock + quantity);
       }
 
       return tx.purchaseOrder.update({
         where: { id: po.id },
-        data: { status: nextStatus },
-        include: {
-          items: {
-            include: {
-              product: {
-                select: { id: true, name: true, sku: true, unit: true },
-              },
-            },
-          },
-        },
+        data: { status: getReceiveStatus(po.items, close_remaining) },
+        include: ITEMS_INCLUDE,
       });
-    });
+    }, TRANSACTION_OPTIONS);
+
+    const vendorMap = await getVendorMap(wholesalerId, [updated.vendor_id]);
 
     return res.status(200).json({
       success: true,
       message: "Purchase order items received into inventory",
-      purchase_order: formatPO(updated),
+      purchase_order: formatPO(updated, vendorMap),
     });
   } catch (error) {
-    console.error("Receive purchase order error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Failed to receive purchase order items",
-    });
+    return handleError(res, error, "Receive purchase order error", "Failed to receive purchase order items");
   }
 };

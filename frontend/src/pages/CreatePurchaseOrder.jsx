@@ -53,6 +53,10 @@ import {
 
 } from "../utils/purchaseOrder.utils";
 
+import { isInterStateGst } from "../utils/storeOrder.utils";
+
+import { getProfile } from "../services/profile.service";
+
 
 import PurchaseOrderItems from "../components/purchaseOrders/PurchaseOrderItems";
 
@@ -105,8 +109,9 @@ export default function CreatePurchaseOrder() {
     const [productError, setProductError] =
         useState("");
 
-    const [isInterState, setIsInterState] =
-        useState(false);
+    // Our GSTIN; with the vendor's it decides CGST + SGST or IGST.
+    const [ourGstNumber, setOurGstNumber] =
+        useState("");
 
 
     // ========================================
@@ -229,6 +234,12 @@ export default function CreatePurchaseOrder() {
     );
 
 
+    const isInterState = isInterStateGst(
+        ourGstNumber,
+        selectedVendor?.gst_number
+    );
+
+
     // Only use products belonging to the
     // currently selected vendor.
 
@@ -292,12 +303,19 @@ export default function CreatePurchaseOrder() {
 
             try {
 
-                const result = await getVendors(
-                    controller.signal
-                );
+                const [result, profile] = await Promise.all([
+
+                    getVendors(controller.signal),
+
+                    getProfile(controller.signal),
+
+                ]);
 
 
                 if (!active) return;
+
+
+                setOurGstNumber(profile?.user?.gst_number || "");
 
 
                 if (!Array.isArray(result.vendors)) {
@@ -1076,41 +1094,21 @@ export default function CreatePurchaseOrder() {
                                 </label>
 
 
-                                <select
+                                <input
                                     id="tax_type"
+                                    type="text"
+                                    readOnly
                                     value={
                                         isInterState
-                                            ? "inter"
-                                            : "intra"
+                                            ? "Inter-state (IGST)"
+                                            : "Intra-state (CGST + SGST)"
                                     }
-                                    disabled={isSubmitting}
-                                    onChange={(e) =>
-
-                                        setIsInterState(
-                                            e.target.value === "inter"
-                                        )
-
-                                    }
-                                    className={INPUT_CLASS}
-                                >
-
-                                    <option value="intra">
-
-                                        Intra-state (CGST + SGST)
-
-                                    </option>
-
-                                    <option value="inter">
-
-                                        Inter-state (IGST)
-
-                                    </option>
-
-                                </select>
+                                    className={`${INPUT_CLASS} bg-gray-50`}
+                                />
 
                                 <p className="mt-1 text-xs text-gray-500">
 
-                                    Final GST treatment is determined by the backend.
+                                    Decided by the vendor's GST number.
 
                                 </p>
 

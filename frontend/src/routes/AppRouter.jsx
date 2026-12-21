@@ -15,6 +15,10 @@ import VendorDetails from "../pages/VendorDetails";
 import Stores from "../pages/Stores";
 import PurchaseOrders from "../pages/PurchaseOrders";
 import CreatePurchaseOrder from "../pages/CreatePurchaseOrder";
+import PurchaseOrderDetails from "../pages/PurchaseOrderDetails";
+import StoreOrders from "../pages/StoreOrders";
+import CreateStoreOrder from "../pages/CreateStoreOrder";
+import StoreOrderDetails from "../pages/StoreOrderDetails";
 import Profile from "../pages/Profile";
 
 
@@ -90,6 +94,10 @@ const router = createBrowserRouter([
                 element: <CreatePurchaseOrder />,
             },
             {
+                path: "/purchase-orders/:id",
+                element: <PurchaseOrderDetails />,
+            },
+            {
                 path: "/purchase-planning",
                 element: <ComingSoon title="Purchase Planning" />,
             },
@@ -103,7 +111,19 @@ const router = createBrowserRouter([
             },
             {
                 path: "/store-orders",
-                element: <ComingSoon title="Store Orders" />,
+                element: <StoreOrders />,
+            },
+            {
+                path: "/store-orders/create",
+                element: <CreateStoreOrder />,
+            },
+            {
+                path: "/store-orders/:id",
+                element: <StoreOrderDetails />,
+            },
+            {
+                path: "/store-orders/:id/edit",
+                element: <CreateStoreOrder />,
             },
 
 

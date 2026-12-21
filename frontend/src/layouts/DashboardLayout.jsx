@@ -52,8 +52,11 @@ export default function DashboardLayout() {
         };
     }, [sessionReady, navigate]);
 
+    // Detail pages such as /store-orders/12 use their section's breadcrumb.
     const breadcrumbs =
-        pageDetails[location.pathname] || ["Page"];
+        pageDetails[location.pathname] ||
+        pageDetails[`/${location.pathname.split("/")[1]}`] ||
+        ["Page"];
 
     if (!sessionReady) return null;
 
