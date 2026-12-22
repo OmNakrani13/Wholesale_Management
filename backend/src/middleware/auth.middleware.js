@@ -21,7 +21,7 @@ export const authenticate = (req, res, next) => {
 
     } catch (error) {
 
-        // The client should call POST /api/auth/refresh and retry.
+        // expired token -> client refreshes and retries
         if (error.name === "TokenExpiredError") {
             return res.status(401).json({
                 success: false,

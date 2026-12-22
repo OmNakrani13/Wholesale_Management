@@ -1,19 +1,15 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
+  // nested includes in one query instead of one per level
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
   provider = "postgresql"
 }
 
-// One row per issued refresh token. Only a SHA-256 hash of the token is stored.
-// Tokens rotated from the same login share a family_id, so the whole session can be revoked.
+// only the SHA-256 hash is stored, family_id = one login session
 model RefreshToken {
   id             Int       @id @default(autoincrement())
   wholesaler_id  Int
@@ -69,6 +65,8 @@ model Product {
   sku           String
   name          String
   unit          String
+  // latest price paid, updated on every receipt
+  purchase_price Decimal      @default(0) @db.Decimal(12, 2)
   selling_price Decimal       @db.Decimal(12, 2)
   mrp           Decimal       @db.Decimal(12, 2)
   gst_rate      Decimal       @default(0) @db.Decimal(5, 2)
@@ -77,7 +75,6 @@ model Product {
   status        ProductStatus @default(Active)
   created_at    DateTime      @default(now())
   updated_at    DateTime      @updatedAt
-  vendor_products      VendorProduct[]
   inventory_batches    InventoryBatch[]
   stock_movements      StockMovement[]
   purchase_order_items PurchaseOrderItem[]
@@ -110,7 +107,6 @@ model Vendor {
 
   created_at     DateTime     @default(now())
   updated_at     DateTime     @updatedAt
-  products       VendorProduct[]
   purchase_invoices PurchaseInvoice[]
   wholesaler Wholesaler @relation(fields: [wholesaler_id], references: [id])
 
@@ -141,29 +137,6 @@ model Store {
   @@index([wholesaler_id])
   @@index([wholesaler_id, store_name])
   @@map("stores")
-}
-model VendorProduct {
-  id             Int      @id @default(autoincrement())
-
-  vendor_id      Int
-  product_id     Int
-
-  purchase_price Decimal  @db.Decimal(12, 2)
-
-  is_active      Boolean  @default(true)
-
-  created_at     DateTime @default(now())
-  updated_at     DateTime @updatedAt
-
-  vendor Vendor @relation( fields: [vendor_id], references: [id] )
-
-  product Product @relation( fields: [product_id], references: [id] )
-
-  @@unique([vendor_id, product_id])
-  @@index([vendor_id, is_active])
-  @@index([product_id])
-
-  @@map("vendor_products")
 }
 
 enum StockMovementType {
@@ -235,7 +208,7 @@ model PurchaseOrder {
   notes         String              @default("")
   discount      Decimal             @default(0) @db.Decimal(12, 2)
   total_amount  Decimal             @default(0) @db.Decimal(14, 2)
-  // Set when the order was raised for the stock shortage of a store order.
+  // set when raised for a store order's shortage
   store_order_id Int?
   created_at    DateTime            @default(now())
   updated_at    DateTime            @updatedAt
@@ -258,8 +231,10 @@ model PurchaseOrderItem {
   product_id        Int
   ordered_qty       Int
   received_qty      Int      @default(0)
+  // damaged: not stocked, not paid, still pending on the order
+  damaged_qty       Int      @default(0)
   unit_price        Decimal  @db.Decimal(12, 2)
-  // GST rate of the product when the order was made.
+  // GST rate at order time
   gst_rate          Decimal  @default(0) @db.Decimal(5, 2)
   created_at        DateTime @default(now())
   updated_at        DateTime @updatedAt
@@ -314,7 +289,7 @@ model StoreOrderItem {
   quantity         Int
   delivered_qty    Int      @default(0)
   cancelled_qty    Int      @default(0)
-  // Selling price, GST rate and MRP of the product when it was added to the order.
+  // price, GST rate and MRP copied when added to the order
   unit_price       Decimal  @db.Decimal(12, 2)
   discount_percent Decimal  @default(0) @db.Decimal(5, 2)
   gst_rate         Decimal  @default(0) @db.Decimal(5, 2)
@@ -330,7 +305,7 @@ model StoreOrderItem {
   @@map("store_order_items")
 }
 
-// Sales invoice: made each time products of a store order are delivered.
+// one per delivery of a store order
 model SalesInvoice {
   id             Int      @id @default(autoincrement())
   wholesaler_id  Int
@@ -338,9 +313,9 @@ model SalesInvoice {
   store_order_id Int
   invoice_number String
   invoice_date   DateTime @default(now())
-  // This delivery's share of the store order's discount (₹).
+  // this delivery's share of the order discount (₹)
   discount       Decimal  @default(0) @db.Decimal(12, 2)
-  // IGST when the store is in another state; kept as it was on the invoice date.
+  // IGST if the store is in another state, fixed at invoice time
   is_inter_state Boolean  @default(false)
   created_at     DateTime @default(now())
 
@@ -373,7 +348,7 @@ model SalesInvoiceItem {
   @@map("sales_invoice_items")
 }
 
-// Purchase invoice: made each time products of a purchase order are received.
+// one per receipt of a purchase order
 model PurchaseInvoice {
   id                Int      @id @default(autoincrement())
   wholesaler_id     Int
@@ -381,9 +356,9 @@ model PurchaseInvoice {
   purchase_order_id Int
   invoice_number    String
   invoice_date      DateTime @default(now())
-  // This receipt's share of the purchase order's discount (₹).
+  // ₹ entered at receiving, taken off after the subtotal
   discount          Decimal  @default(0) @db.Decimal(12, 2)
-  // IGST when the vendor is in another state; kept as it was on the invoice date.
+  // IGST if the vendor is in another state, fixed at invoice time
   is_inter_state    Boolean  @default(false)
   created_at        DateTime @default(now())
 
@@ -402,10 +377,14 @@ model PurchaseInvoiceItem {
   id                  Int     @id @default(autoincrement())
   purchase_invoice_id Int
   product_id          Int
+  // good qty only, the paid part
   quantity            Int
-  // Price paid at receiving.
+  // entered at receiving
   unit_price          Decimal @db.Decimal(12, 2)
+  discount_percent    Decimal @default(0) @db.Decimal(5, 2)
   gst_rate            Decimal @default(0) @db.Decimal(5, 2)
+  // damaged, not paid
+  damaged_qty         Int     @default(0)
 
   purchase_invoice PurchaseInvoice @relation(fields: [purchase_invoice_id], references: [id], onDelete: Cascade)
   product          Product         @relation(fields: [product_id], references: [id])

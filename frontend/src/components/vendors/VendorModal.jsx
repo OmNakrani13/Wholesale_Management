@@ -588,8 +588,6 @@ function VendorDetails({
 
         ["GST Number", vendor.gst_number || "—"],
 
-        ["Total Products", vendor.total_products ?? 0],
-
         ["Status", vendor.status],
 
         ["Address", vendor.address],

@@ -1,14 +1,28 @@
 const API_URL = import.meta.env.VITE_API_URL;
 
+// One shared token for the whole app, so a reload refreshes only once
 let accessToken = null;
 let refreshRequest = null;
 let sessionVersion = 0;
+
+const tokenListeners = new Set();
+
+const updateAccessToken = (token) => {
+    accessToken = token || null;
+    tokenListeners.forEach((listener) => listener(accessToken));
+};
 
 export const getAccessToken = () => accessToken;
 
 export const setAccessToken = (token) => {
     sessionVersion++;
-    accessToken = token || null;
+    updateAccessToken(token);
+};
+
+// Runs listener on every token change, returns unsubscribe
+export const onAccessTokenChange = (listener) => {
+    tokenListeners.add(listener);
+    return () => tokenListeners.delete(listener);
 };
 
 // Refresh access token
@@ -35,13 +49,12 @@ export function refreshSession() {
                     throw error;
                 }
 
-                // Prevent an old refresh from restoring
-                // authentication after logout or another login.
+                // Drop a stale refresh after logout or a new login
                 if (currentVersion !== sessionVersion) {
                     throw new Error("Session changed");
                 }
 
-                accessToken = result.token;
+                updateAccessToken(result.token);
 
                 return result;
             })
@@ -51,7 +64,7 @@ export function refreshSession() {
                     (error.status === 401 ||
                      error.status === 403)
                 ) {
-                    accessToken = null;
+                    updateAccessToken(null);
                 }
 
                 throw error;
@@ -64,7 +77,7 @@ export function refreshSession() {
     return refreshRequest;
 }
 
-// Centralized authenticated API request
+// Authenticated API request
 export async function apiFetch(path, options = {}) {
     const requestVersion = sessionVersion;
     const tokenUsed = accessToken;
@@ -99,8 +112,7 @@ export async function apiFetch(path, options = {}) {
             throw new Error("Session changed");
         }
 
-        // Another request may have already refreshed
-        // the expired token.
+        // Another request may have refreshed it already
         if (!accessToken || accessToken === tokenUsed) {
             await refreshSession();
         }
@@ -109,7 +121,7 @@ export async function apiFetch(path, options = {}) {
             throw new Error("Session changed");
         }
 
-        // Retry original request only once.
+        // Retry once with the new token
         response = await send();
 
         return response;
@@ -123,8 +135,7 @@ export async function apiFetch(path, options = {}) {
             window.location.replace("/login");
         }
 
-        // Network errors, 429 and server errors
-        // should not automatically log the user out.
+        // Network, 429 and server errors don't log the user out
         throw error;
     }
     
@@ -134,8 +145,7 @@ export async function apiFetch(path, options = {}) {
 export async function logout() {
     setAccessToken(null);
 
-    // Wait for an existing refresh to settle before
-    // requesting revocation of the refresh session.
+    // Let a running refresh finish before revoking the session
     if (refreshRequest) {
         await refreshRequest.catch(() => {});
     }

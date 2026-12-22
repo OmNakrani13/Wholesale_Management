@@ -27,6 +27,10 @@ const productFields = z.object({
   name: z.string().trim().min(1, "Product name is required").max(150),
   sku: z.string().trim().toUpperCase().min(1, "SKU is required").max(40),
   unit: z.enum(UNITS, { error: "Select a valid unit" }),
+  purchase_price: numericInput("Enter a valid purchase price").refine(
+    (price) => price > 0,
+    "Purchase price must be more than 0"
+  ),
   selling_price: numericInput("Enter a valid selling price").refine(
     (price) => price > 0,
     "Selling price must be more than 0"

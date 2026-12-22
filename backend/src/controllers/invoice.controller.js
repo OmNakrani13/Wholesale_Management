@@ -1,6 +1,6 @@
 import prisma from "../config/prisma.js";
 
-import { lineAmount, roundMoney } from "../utils/orderTotals.js";
+import { lineAmount } from "../utils/orderTotals.js";
 import { invoiceTotals } from "../utils/invoices.js";
 import {
   createError,
@@ -53,12 +53,16 @@ const formatSalesInvoice = (invoice) => ({
 const formatPurchaseInvoice = (invoice) => ({
   ...invoice,
   discount: Number(invoice.discount),
-  items: invoice.items.map((item) => ({
-    ...item,
-    unit_price: Number(item.unit_price),
-    gst_rate: Number(item.gst_rate),
-    line_total: roundMoney(item.quantity * Number(item.unit_price)),
-  })),
+  items: invoice.items.map((item) => {
+    const line = {
+      ...item,
+      unit_price: Number(item.unit_price),
+      discount_percent: Number(item.discount_percent),
+      gst_rate: Number(item.gst_rate),
+    };
+
+    return { ...line, line_total: lineAmount(line) };
+  }),
   totals: invoiceTotals(invoice),
 });
 

@@ -2,8 +2,7 @@ import { Package } from "lucide-react";
 
 
 // ========================================
-// Printable Invoice Document (A4)
-// Shared by the sales invoice and purchase invoice pages.
+// Printable Invoice (A4)
 // ========================================
 
 export function InvoiceDocument({ label, children }) {
@@ -25,7 +24,7 @@ export function InvoiceDocument({ label, children }) {
 
 
 // ========================================
-// Head: our business on the left, the title and details on the right
+// Invoice Head
 // ========================================
 
 export function InvoiceHead({ business, title, meta }) {
@@ -116,7 +115,7 @@ export function InvoiceHead({ business, title, meta }) {
 
 
 // ========================================
-// Parties: two boxes side by side
+// Parties
 // ========================================
 
 export function InvoiceParties({ children }) {
@@ -230,7 +229,7 @@ export function InvoiceTable({ columns, rows }) {
 
 
 // ========================================
-// Summary: amount in words on the left, totals on the right
+// Summary
 // rows: [{ label, value, grand? }]
 // ========================================
 

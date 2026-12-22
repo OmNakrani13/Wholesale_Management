@@ -43,7 +43,7 @@ import {
 
 // ================================
 // Dashboard Statistics
-// key: field of dashboard.stats ("total_sales" comes from the chosen period)
+// key = dashboard.stats field, total_sales is for the chosen period
 // ================================
 
 const statistics = [

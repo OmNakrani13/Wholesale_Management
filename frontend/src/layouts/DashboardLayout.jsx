@@ -21,6 +21,7 @@ const pageDetails = {
     "/store-orders": ["Sales Management", "Store Orders"],
     "/sales-reports": ["Reports", "Sales & Invoices"],
     "/purchase-invoice-reports": ["Reports", "Purchase Invoice Reports"],
+    "/stock-movement-reports": ["Reports", "Stock Movements"],
     "/sales-invoices": ["Reports", "Sales & Invoices", "Sales Invoice"],
     "/purchase-invoices": ["Reports", "Purchase Invoice Reports", "Purchase Invoice"],
     "/profile": ["Profile"],
@@ -34,8 +35,7 @@ export default function DashboardLayout() {
 
     const navigate = useNavigate();
 
-    // A page reload loses the access token; the refresh-token cookie restores
-    // the session. Without a session, go to the login page.
+    // After a reload, restore the session or send the user to login
     const [sessionReady, setSessionReady] = useState(
         () => Boolean(getAccessToken())
     );
@@ -54,7 +54,7 @@ export default function DashboardLayout() {
         };
     }, [sessionReady, navigate]);
 
-    // Detail pages such as /store-orders/12 use their section's breadcrumb.
+    // Detail pages like /store-orders/12 reuse the section breadcrumb
     const breadcrumbs =
         pageDetails[location.pathname] ||
         pageDetails[`/${location.pathname.split("/")[1]}`] ||
@@ -121,7 +121,7 @@ export default function DashboardLayout() {
 
                 </header>
 
-                {/* Dynamic Page Content */}
+                {/* Page Content */}
                 <main className="min-w-0 p-4 sm:p-6 print:p-0">
 
                     <Outlet />

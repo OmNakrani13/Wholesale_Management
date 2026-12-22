@@ -7,7 +7,7 @@ import {
 
 import {
     useNavigate,
-    useSearchParams,
+    useLocation,
 } from "react-router-dom";
 
 import {
@@ -29,9 +29,7 @@ import {
     getVendors,
 } from "../services/vendor.service";
 
-import {
-    getVendorProducts,
-} from "../services/vendorProduct.service";
+import { getAllProducts } from "../services/product.service";
 
 
 import {
@@ -48,24 +46,10 @@ import {
 } from "../schemas/purchaseOrder.schema";
 
 
-import {
-
-    EMPTY_ITEM,
-    getToday,
-    calculateOrderSummary,
-
-} from "../utils/purchaseOrder.utils";
-
-import { isInterStateGst } from "../utils/storeOrder.utils";
-
-import { getProfile } from "../services/profile.service";
-
-import { getPurchasePlan } from "../services/purchasePlanning.service";
+import { EMPTY_ITEM } from "../utils/purchaseOrder.utils";
 
 
 import PurchaseOrderItems from "../components/purchaseOrders/PurchaseOrderItems";
-
-import PurchaseOrderSummary from "../components/purchaseOrders/PurchaseOrderSummary";
 
 
 
@@ -96,38 +80,23 @@ export default function CreatePurchaseOrder() {
 
     const [vendors, setVendors] = useState([]);
 
-    const [vendorProducts, setVendorProducts] =
+    // any vendor can supply any active product
+    const [products, setProducts] =
         useState([]);
-
-    const [loadedVendorId, setLoadedVendorId] =
-        useState("");
 
     const [loadingVendors, setLoadingVendors] =
         useState(true);
 
-    const [loadingProducts, setLoadingProducts] =
-        useState(false);
-
     const [vendorError, setVendorError] =
         useState("");
 
-    const [productError, setProductError] =
-        useState("");
+    // from Purchase Planning: items prefilled, vendor left to pick
+    const location = useLocation();
 
-    // Our GSTIN; with the vendor's it decides CGST + SGST or IGST.
-    const [ourGstNumber, setOurGstNumber] =
-        useState("");
-
-    // ?vendor=ID preselects a vendor; &from=planning also fills in
-    // the purchase plan's products for that vendor (done once).
-    const [searchParams] = useSearchParams();
-
-    const presetVendorId = searchParams.get("vendor") || "";
-
-    const fromPlanning = searchParams.get("from") === "planning";
-
-    const [presetDone, setPresetDone] =
-        useState(false);
+    const planning =
+        location.state?.from === "planning"
+            ? location.state
+            : null;
 
 
     // ========================================
@@ -141,8 +110,6 @@ export default function CreatePurchaseOrder() {
         control,
 
         handleSubmit,
-
-        setValue,
 
         setError,
 
@@ -164,15 +131,12 @@ export default function CreatePurchaseOrder() {
 
             vendor_id: "",
 
-            order_date: getToday(),
-
-            expected_date: "",
-
-            notes: "",
-
-            discount: "0.00",
-
-            items: [{ ...EMPTY_ITEM }],
+            items: planning?.items?.length
+                ? planning.items.map((item) => ({
+                    product_id: String(item.product_id),
+                    quantity: item.quantity,
+                }))
+                : [{ ...EMPTY_ITEM }],
 
         },
 
@@ -190,8 +154,6 @@ export default function CreatePurchaseOrder() {
         append,
 
         remove,
-
-        replace,
 
     } = useFieldArray({
 
@@ -215,15 +177,6 @@ export default function CreatePurchaseOrder() {
     });
 
 
-    const orderDate = useWatch({
-
-        control,
-
-        name: "order_date",
-
-    });
-
-
     const items = useWatch({
 
         control,
@@ -231,15 +184,6 @@ export default function CreatePurchaseOrder() {
         name: "items",
 
     }) || [];
-
-
-    const discount = useWatch({
-
-        control,
-
-        name: "discount",
-
-    });
 
 
     const selectedVendor = vendors.find(
@@ -250,43 +194,8 @@ export default function CreatePurchaseOrder() {
     );
 
 
-    const isInterState = isInterStateGst(
-        ourGstNumber,
-        selectedVendor?.gst_number
-    );
-
-
-    // Only use products belonging to the
-    // currently selected vendor.
-
-    const currentVendorProducts =
-
-        loadedVendorId === vendorId
-
-            ? vendorProducts
-
-            : [];
-
-
     // ========================================
-    // Calculate Order Summary
-    // ========================================
-
-    const summary = calculateOrderSummary(
-
-        items,
-
-        currentVendorProducts,
-
-        discount,
-
-        isInterState
-
-    );
-
-
-    // ========================================
-    // Fetch Vendors
+    // Fetch Vendors and Products
     // ========================================
 
     useEffect(() => {
@@ -319,19 +228,16 @@ export default function CreatePurchaseOrder() {
 
             try {
 
-                const [result, profile] = await Promise.all([
+                const [result, productList] = await Promise.all([
 
                     getVendors(controller.signal),
 
-                    getProfile(controller.signal),
+                    getAllProducts(controller.signal),
 
                 ]);
 
 
                 if (!active) return;
-
-
-                setOurGstNumber(profile?.user?.gst_number || "");
 
 
                 if (!Array.isArray(result.vendors)) {
@@ -343,7 +249,7 @@ export default function CreatePurchaseOrder() {
                 }
 
 
-                // Only active vendors can receive new orders.
+                // only active vendors can get new orders
 
                 setVendors(
 
@@ -355,13 +261,26 @@ export default function CreatePurchaseOrder() {
 
                 );
 
+
+                // only active products can be ordered
+
+                setProducts(
+
+                    productList.filter(
+
+                        (product) => product.status === "Active"
+
+                    )
+
+                );
+
             } catch (error) {
 
                 if (active) {
 
                     setVendorError(
                         error.message ||
-                        "Failed to fetch vendors"
+                        "Failed to fetch vendors and products"
                     );
 
                 }
@@ -392,301 +311,6 @@ export default function CreatePurchaseOrder() {
 
 
     // ========================================
-    // Fetch Selected Vendor Products
-    // ========================================
-
-    useEffect(() => {
-
-        if (!vendorId || !accessToken) {
-
-            setVendorProducts([]);
-
-            setLoadedVendorId("");
-
-            setLoadingProducts(false);
-
-            return;
-
-        }
-
-
-        const controller = new AbortController();
-
-        let active = true;
-
-
-        const fetchProducts = async () => {
-
-            setLoadingProducts(true);
-
-            setProductError("");
-
-            setVendorProducts([]);
-
-            setLoadedVendorId("");
-
-
-            try {
-
-                const result = await getVendorProducts(
-
-                    vendorId,
-
-                    controller.signal
-
-                );
-
-
-                if (!active) return;
-
-
-                if (!Array.isArray(result.products)) {
-
-                    throw new Error(
-                        "Invalid vendor products response"
-                    );
-
-                }
-
-
-                const activeProducts = result.products.filter(
-
-                    (vp) =>
-
-                        vp.is_active &&
-
-                        vp.product?.status === "Active"
-
-                );
-
-
-                setVendorProducts(activeProducts);
-
-                setLoadedVendorId(vendorId);
-
-            } catch (error) {
-
-                if (
-                    active &&
-                    error.name !== "AbortError"
-                ) {
-
-                    setProductError(
-
-                        error.message ||
-                        "Failed to fetch vendor products"
-
-                    );
-
-                }
-
-            } finally {
-
-                if (active) {
-
-                    setLoadingProducts(false);
-
-                }
-
-            }
-
-        };
-
-
-        fetchProducts();
-
-
-        return () => {
-
-            active = false;
-
-            controller.abort();
-
-        };
-
-    }, [vendorId, accessToken]);
-
-
-    // ========================================
-    // Fill From Purchase Planning
-    // ========================================
-
-    useEffect(() => {
-
-        if (presetDone || loadingVendors || !presetVendorId) return;
-
-        let active = true;
-
-        const controller = new AbortController();
-
-
-        const applyPreset = async () => {
-
-            try {
-
-                // Only an active vendor can be preselected.
-                const vendorExists = vendors.some(
-                    (vendor) => String(vendor.id) === presetVendorId
-                );
-
-                if (!vendorExists) return;
-
-                let group = null;
-
-                if (fromPlanning) {
-
-                    const result = await getPurchasePlan(controller.signal);
-
-                    if (!active) return;
-
-                    group = result.plan?.groups?.find(
-                        (g) => String(g.vendor.id) === presetVendorId
-                    ) || null;
-
-                }
-
-                setValue(
-                    "vendor_id",
-                    presetVendorId,
-                    { shouldValidate: true }
-                );
-
-                if (group) {
-
-                    // Products, quantities and prices the plan suggests.
-                    replace(
-                        group.rows.map((row) => ({
-                            product_id: String(row.product_id),
-                            quantity: row.to_order,
-                            purchase_price: Number(row.price).toFixed(2),
-                        }))
-                    );
-
-                    // Same reason the plan shows:
-                    // "For store orders SO-1, SO-2 and min stock"
-                    const reasons = [];
-
-                    if (group.store_orders.length) {
-                        reasons.push(
-                            `store orders ${group.store_orders
-                                .map((order) => order.so_number)
-                                .join(", ")}`
-                        );
-                    }
-
-                    if (group.restock) {
-                        reasons.push("min stock");
-                    }
-
-                    if (reasons.length) {
-                        setValue("notes", `For ${reasons.join(" and ")}`);
-                    }
-
-                }
-
-            } catch (error) {
-
-                if (active && error.name !== "AbortError") {
-
-                    setVendorError(
-                        error.message ||
-                        "Failed to load the purchase plan"
-                    );
-
-                }
-
-            } finally {
-
-                if (active) {
-                    setPresetDone(true);
-                }
-
-            }
-
-        };
-
-
-        applyPreset();
-
-
-        return () => {
-
-            active = false;
-
-            controller.abort();
-
-        };
-
-    }, [
-        presetDone,
-        loadingVendors,
-        presetVendorId,
-        fromPlanning,
-        vendors,
-        setValue,
-        replace,
-    ]);
-
-
-    // ========================================
-    // Handle Vendor Change
-    // ========================================
-
-    const handleVendorChange = (e) => {
-
-        const newVendorId = e.target.value;
-
-
-        // Prevent accidental loss of entered products.
-
-        if (
-
-            items.some((item) => item.product_id) &&
-
-            !window.confirm(
-                "Changing the vendor will remove the selected products. Continue?"
-            )
-
-        ) {
-
-            return;
-
-        }
-
-
-        setValue(
-
-            "vendor_id",
-
-            newVendorId,
-
-            {
-                shouldValidate: true,
-                shouldDirty: true,
-            }
-
-        );
-
-
-        // Reset previously selected vendor products.
-
-        replace([{ ...EMPTY_ITEM }]);
-
-
-        setValue("discount", "0.00");
-
-        setVendorProducts([]);
-
-        setLoadedVendorId("");
-
-        setProductError("");
-
-        clearErrors(["items", "discount", "root"]);
-
-    };
-
-
-    // ========================================
     // Create Purchase Order
     // ========================================
 
@@ -706,21 +330,6 @@ export default function CreatePurchaseOrder() {
             }
 
 
-            if (
-
-                loadingProducts ||
-
-                loadedVendorId !== data.vendor_id
-
-            ) {
-
-                throw new Error(
-                    "Please wait for vendor products to load"
-                );
-
-            }
-
-
             if (!selectedVendor) {
 
                 throw new Error(
@@ -730,52 +339,30 @@ export default function CreatePurchaseOrder() {
             }
 
 
-            // Validate products against selected vendor.
+            const selected = data.items.map((item) =>
 
-            for (const item of data.items) {
+                products.find(
 
-                const validProduct =
-                    currentVendorProducts.some(
+                    (product) =>
+                        String(product.id) === String(item.product_id)
 
-                        (vp) =>
+                )
 
-                            String(vp.product_id) ===
-
-                            String(item.product_id)
-
-                    );
+            );
 
 
-                if (!validProduct) {
+            if (selected.some((product) => !product)) {
 
-                    throw new Error(
-
-                        "One or more products do not belong to the selected vendor"
-
-                    );
-
-                }
+                throw new Error(
+                    "One or more products are not active products"
+                );
 
             }
 
 
-            // GST data must be available.
-
-            const missingGST = data.items.some((item) => {
-
-                const vp = currentVendorProducts.find(
-
-                    (product) =>
-
-                        String(product.product_id) ===
-
-                        String(item.product_id)
-
-                );
-
-                return vp?.product?.gst_rate == null;
-
-            });
+            const missingGST = selected.some(
+                (product) => product.gst_rate == null
+            );
 
 
             if (missingGST) {
@@ -787,27 +374,15 @@ export default function CreatePurchaseOrder() {
             }
 
 
-            // Prepare backend request body.
-
             const payload = {
 
                 vendor_id: Number(data.vendor_id),
-
-                order_date: data.order_date,
-
-                expected_date: data.expected_date || null,
-
-                notes: data.notes || null,
-
-                discount: data.discount,
 
                 items: data.items.map((item) => ({
 
                     product_id: Number(item.product_id),
 
                     quantity: Number(item.quantity),
-
-                    purchase_price: item.purchase_price,
 
                 })),
 
@@ -851,7 +426,7 @@ export default function CreatePurchaseOrder() {
 
                     const validField =
 
-                        /^(vendor_id|order_date|expected_date|notes|discount|items\.\d+\.(product_id|quantity|purchase_price))$/.test(field);
+                        /^(vendor_id|items\.\d+\.(product_id|quantity))$/.test(field);
 
                     if (validField) {
 
@@ -927,8 +502,7 @@ export default function CreatePurchaseOrder() {
             {/* Server Errors */}
 
             {(errors.root?.server?.message ||
-                vendorError ||
-                productError) && (
+                vendorError) && (
 
                 <div
                     role="alert"
@@ -936,8 +510,7 @@ export default function CreatePurchaseOrder() {
                 >
 
                     {errors.root?.server?.message ||
-                        vendorError ||
-                        productError}
+                        vendorError}
 
                 </div>
 
@@ -967,68 +540,11 @@ export default function CreatePurchaseOrder() {
                     </div>
 
 
-                    <div className="grid grid-cols-1 gap-5 p-5 sm:grid-cols-2 xl:grid-cols-4">
-
-                        {/* Purchase Order Number */}
-
-                        <div>
-
-                            <label className={LABEL_CLASS}>
-
-                                Purchase Order Number
-
-                            </label>
-
-                            <input
-                                type="text"
-                                value="Auto-generated"
-                                readOnly
-                                className={`${INPUT_CLASS} bg-gray-50 font-mono`}
-                            />
-
-                        </div>
-
-
-                        {/* Order Date */}
-
-                        <div>
-
-                            <label
-                                htmlFor="order_date"
-                                className={LABEL_CLASS}
-                            >
-
-                                Order Date
-
-                                <span className="ml-1 text-red-500">*</span>
-
-                            </label>
-
-                            <input
-                                id="order_date"
-                                type="date"
-                                disabled={isSubmitting}
-                                {...register("order_date")}
-                                className={INPUT_CLASS}
-                            />
-
-
-                            {errors.order_date && (
-
-                                <p className="mt-1 text-xs text-red-600">
-
-                                    {errors.order_date.message}
-
-                                </p>
-
-                            )}
-
-                        </div>
-
+                    <div className="p-5">
 
                         {/* Vendor Selection */}
 
-                        <div>
+                        <div className="max-w-md">
 
                             <label
                                 htmlFor="vendor_id"
@@ -1045,8 +561,6 @@ export default function CreatePurchaseOrder() {
                             <select
                                 id="vendor_id"
                                 {...register("vendor_id")}
-                                value={vendorId || ""}
-                                onChange={handleVendorChange}
                                 disabled={
                                     loadingVendors ||
                                     authLoading ||
@@ -1094,49 +608,6 @@ export default function CreatePurchaseOrder() {
 
                         </div>
 
-
-                        {/* Expected Delivery Date */}
-
-                        <div>
-
-                            <label
-                                htmlFor="expected_date"
-                                className={LABEL_CLASS}
-                            >
-
-                                Expected Delivery Date
-
-                                <span className="ml-1 text-xs font-normal text-gray-400">
-
-                                    (optional)
-
-                                </span>
-
-                            </label>
-
-
-                            <input
-                                id="expected_date"
-                                type="date"
-                                min={orderDate || undefined}
-                                disabled={isSubmitting}
-                                {...register("expected_date")}
-                                className={INPUT_CLASS}
-                            />
-
-
-                            {errors.expected_date && (
-
-                                <p className="mt-1 text-xs text-red-600">
-
-                                    {errors.expected_date.message}
-
-                                </p>
-
-                            )}
-
-                        </div>
-
                     </div>
 
                 </section>
@@ -1154,125 +625,19 @@ export default function CreatePurchaseOrder() {
 
                     register={register}
 
-                    setValue={setValue}
-
                     append={append}
 
                     remove={remove}
 
                     errors={errors}
 
-                    vendor={selectedVendor}
+                    products={products}
 
-                    vendorProducts={currentVendorProducts}
-
-                    loading={loadingProducts}
+                    loading={loadingVendors}
 
                     disabled={isSubmitting}
 
                 />
-
-
-                {/* ========================================
-                    Notes and Order Summary
-                ======================================== */}
-
-                <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
-
-                    {/* Notes */}
-
-                    <section className="rounded-xl border border-gray-200 bg-white shadow-sm xl:col-span-2">
-
-                        <div className="border-b border-gray-200 px-5 py-4">
-
-                            <h2 className="font-semibold text-gray-900">
-
-                                Notes
-
-                            </h2>
-
-                        </div>
-
-
-                        <div className="space-y-5 p-5">
-
-                            <textarea
-                                rows={6}
-                                aria-label="Purchase order notes"
-                                placeholder="Add notes for this order"
-                                disabled={isSubmitting}
-                                {...register("notes")}
-                                className={`${INPUT_CLASS} resize-y`}
-                            />
-
-
-                            {errors.notes && (
-
-                                <p className="text-xs text-red-600">
-
-                                    {errors.notes.message}
-
-                                </p>
-
-                            )}
-
-
-                            {/* GST Preview Type */}
-
-                            <div>
-
-                                <label
-                                    htmlFor="tax_type"
-                                    className={LABEL_CLASS}
-                                >
-
-                                    GST Type (Preview)
-
-                                </label>
-
-
-                                <input
-                                    id="tax_type"
-                                    type="text"
-                                    readOnly
-                                    value={
-                                        isInterState
-                                            ? "Inter-state (IGST)"
-                                            : "Intra-state (CGST + SGST)"
-                                    }
-                                    className={`${INPUT_CLASS} bg-gray-50`}
-                                />
-
-                                <p className="mt-1 text-xs text-gray-500">
-
-                                    Decided by the vendor's GST number.
-
-                                </p>
-
-                            </div>
-
-                        </div>
-
-                    </section>
-
-
-                    {/* Order Summary */}
-
-                    <PurchaseOrderSummary
-
-                        summary={summary}
-
-                        register={register}
-
-                        errors={errors}
-
-                        isInterState={isInterState}
-
-                        disabled={isSubmitting}
-
-                    />
-
-                </div>
 
 
                 {/* ========================================
@@ -1331,13 +696,11 @@ export default function CreatePurchaseOrder() {
 
                                     loadingVendors ||
 
-                                    loadingProducts ||
-
                                     !accessToken ||
 
                                     !vendorId ||
 
-                                    currentVendorProducts.length === 0
+                                    products.length === 0
 
                                 }
                                 className="cursor-pointer rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"

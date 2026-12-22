@@ -4,6 +4,8 @@ import {
     useState,
 } from "react";
 
+import { Link } from "react-router-dom";
+
 import { X } from "lucide-react";
 
 import Footer from "../common/Footer";
@@ -29,9 +31,7 @@ const poNumbers = (lines) => [
 ].join(", ");
 
 
-// Everything in stock: confirm and deliver.
-// Something short: the Insufficient Stock view lists what is delivered now
-// and what is ordered from which vendor; confirming does both.
+// Delivers what's in stock, the shortage shows in Purchase Planning
 export default function DeliverStoreOrderModal({
 
     order,
@@ -151,10 +151,10 @@ export default function DeliverStoreOrderModal({
 
 
     // ========================================
-    // What the Insufficient Stock view says
+    // Insufficient Stock Message
     // ========================================
 
-    const canAct = plan && (plan.deliver_qty > 0 || plan.order_qty > 0);
+    const canAct = plan && plan.deliver_qty > 0;
 
     let blockedMessage = "";
 
@@ -162,47 +162,22 @@ export default function DeliverStoreOrderModal({
 
     if (plan && !plan.full) {
 
-        const noVendor = plan.lines
-            .filter((line) => line.no_vendor)
-            .map((line) => line.product_name);
-
-        const covered = poNumbers(
-            plan.lines.filter(
-                (line) =>
-                    line.on_order ||
-                    (line.order_qty > 0 && line.order_qty < line.short_qty)
-            )
-        );
+        // Open POs that already cover the short products
+        const onOrder = poNumbers(plan.lines.filter((line) => line.short_qty > 0));
 
         if (!canAct) {
 
-            blockedMessage = noVendor.length
+            blockedMessage = "Nothing can be delivered yet: none of the remaining products are in stock.";
 
-                ? `No vendor supplies ${noVendor.join(", ")}. Add it to a vendor first, then deliver again.`
-
-                : `Nothing can be delivered yet: no remaining product is in stock, and the shortage is already on order (${poNumbers(plan.lines)}).`;
+            if (onOrder) blockedMessage += ` Already on order: ${onOrder}.`;
 
         } else {
 
-            warning = plan.deliver_qty > 0
-                ? "Some products have insufficient stock. Available quantities will be delivered now"
-                : "No remaining product in this order is in stock, so nothing is delivered now";
+            warning = "Some products have insufficient stock. Available quantities will be delivered now; the rest stays pending on this order and shows in Purchase Planning.";
 
-            if (plan.order_qty > 0) {
+            if (onOrder) warning += ` Already on order: ${onOrder}.`;
 
-                warning += ` and the shortage will be ordered from the vendor (${plan.vendor_count} purchase order${plan.vendor_count > 1 ? "s" : ""})`;
-
-            }
-
-            warning += ".";
-
-            if (covered) warning += ` Already on order: ${covered}.`;
-
-            if (noVendor.length) warning += ` No vendor supplies ${noVendor.join(", ")}, so it is not ordered.`;
-
-            const after = plan.deliver_qty > 0 ? "Partially Delivered" : order.status;
-
-            warning += ` Status ${plan.deliver_qty > 0 && isFirstDelivery ? "changes to" : "stays"} ${after}.`;
+            warning += ` Status ${isFirstDelivery ? "changes to" : "stays"} Partially Delivered.`;
 
         }
 
@@ -355,7 +330,7 @@ export default function DeliverStoreOrderModal({
                                         <th className="px-3 py-2 text-right font-semibold text-gray-600">Available Quantity</th>
                                         <th className="px-3 py-2 text-right font-semibold text-gray-600">Deliverable Quantity</th>
                                         <th className="px-3 py-2 text-right font-semibold text-gray-600">Shortage Quantity</th>
-                                        <th className="px-3 py-2 font-semibold text-gray-600">Order From Vendor</th>
+                                        <th className="px-3 py-2 font-semibold text-gray-600">On Order</th>
 
                                     </tr>
 
@@ -365,25 +340,28 @@ export default function DeliverStoreOrderModal({
 
                                     {plan.lines.map((line) => {
 
-                                        let vendorCell = "—";
+                                        const onOrder = line.short_qty > 0 ? line.purchase_orders : [];
 
-                                        if (line.no_vendor) {
+                                        const onOrderCell = onOrder.length > 0
+                                            ? onOrder.map((po, index) => (
 
-                                            vendorCell = <span className="font-medium text-red-600">No vendor</span>;
+                                                <span key={po.id}>
 
-                                        } else if (line.order_qty > 0 && line.order_qty < line.short_qty) {
+                                                    {index > 0 && ", "}
 
-                                            vendorCell = `${line.vendor.vendor_name} (${number(line.order_qty)})`;
+                                                    <Link
+                                                        to={`/purchase-orders/${po.id}`}
+                                                        className="font-medium text-blue-600 hover:underline"
+                                                    >
 
-                                        } else if (line.order_qty > 0) {
+                                                        {po.po_number}
 
-                                            vendorCell = line.vendor.vendor_name;
+                                                    </Link>
 
-                                        } else if (line.on_order) {
+                                                </span>
 
-                                            vendorCell = `On order: ${poNumbers([line])}`;
-
-                                        }
+                                            ))
+                                            : "—";
 
                                         return (
 
@@ -403,7 +381,7 @@ export default function DeliverStoreOrderModal({
                                                     {number(line.short_qty)}
                                                 </td>
 
-                                                <td className="px-3 py-2">{vendorCell}</td>
+                                                <td className="px-3 py-2">{onOrderCell}</td>
 
                                             </tr>
 
@@ -433,7 +411,7 @@ export default function DeliverStoreOrderModal({
                                 {[
                                     [`Total ${quantityLabel} Quantity`, number(plan.remaining_qty)],
                                     ["Deliverable Quantity", number(plan.deliver_qty)],
-                                    ["Vendor Order Quantity", number(plan.order_qty)],
+                                    ["Shortage Quantity", number(plan.short_qty)],
                                     ["Deliverable Amount", formatCurrency(plan.deliver_amount)],
                                 ].map(([label, value]) => (
 
@@ -483,11 +461,7 @@ export default function DeliverStoreOrderModal({
                         className="cursor-pointer rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                     >
 
-                        {isSubmitting
-                            ? "Saving..."
-                            : plan.deliver_qty > 0
-                                ? "Confirm Delivery"
-                                : "Order from Vendor"}
+                        {isSubmitting ? "Saving..." : "Confirm Delivery"}
 
                     </button>
 

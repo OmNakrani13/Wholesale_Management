@@ -32,7 +32,7 @@ const request = async (endpoint, options = {}) => {
 
 
 // ========================================
-// Dashboard (months counted in India time)
+// Get Dashboard (India time)
 // ========================================
 
 export const getDashboard = (signal) =>
@@ -42,7 +42,7 @@ export const getDashboard = (signal) =>
 
 
 // ========================================
-// Total Sales of a Period (range: { from, to } date-times)
+// Get Sales for a Date Range
 // ========================================
 
 export const getDashboardSales = ({ from, to }, signal) =>

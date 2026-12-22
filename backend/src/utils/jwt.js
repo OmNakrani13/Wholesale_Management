@@ -6,7 +6,7 @@ if (!JWT_SECRET) {
   throw new Error("JWT_SECRET is not configured");
 }
 
-// Short-lived: when it expires the client gets a new one from POST /api/auth/refresh.
+// short-lived, client gets a new one from POST /api/auth/refresh
 export const generateAccessToken = (userId) => {
   return jwt.sign(
     {

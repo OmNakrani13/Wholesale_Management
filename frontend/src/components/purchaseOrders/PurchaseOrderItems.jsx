@@ -1,11 +1,6 @@
 import { Plus, Trash2 } from "lucide-react";
 
-import {
-
-    EMPTY_ITEM,
-    formatCurrency,
-
-} from "../../utils/purchaseOrder.utils";
+import { EMPTY_ITEM } from "../../utils/purchaseOrder.utils";
 
 
 const INPUT_CLASS =
@@ -16,8 +11,6 @@ const COLUMNS = [
 
     "Select Product",
     "Quantity",
-    "Purchase Price",
-    "Line Total",
     "Remove Item",
 
 ];
@@ -31,67 +24,19 @@ export default function PurchaseOrderItems({
 
     register,
 
-    setValue,
-
     append,
 
     remove,
 
     errors,
 
-    vendor,
-
-    vendorProducts,
+    products,
 
     loading,
 
     disabled,
 
 }) {
-
-    const handleProductChange = (index, productId) => {
-
-        const selectedProduct = vendorProducts.find(
-
-            (vp) =>
-                String(vp.product_id) === productId
-
-        );
-
-
-        setValue(
-
-            `items.${index}.product_id`,
-
-            productId,
-
-            {
-                shouldValidate: true,
-                shouldDirty: true,
-            }
-
-        );
-
-
-        // Automatically populate vendor purchase price.
-
-        setValue(
-
-            `items.${index}.purchase_price`,
-
-            selectedProduct
-                ? String(selectedProduct.purchase_price)
-                : "",
-
-            {
-                shouldValidate: true,
-                shouldDirty: true,
-            }
-
-        );
-
-    };
-
 
     return (
 
@@ -106,16 +51,6 @@ export default function PurchaseOrderItems({
                     Products
 
                 </h2>
-
-                <p className="mt-1 text-sm text-gray-500">
-
-                    {vendor
-
-                        ? `Products supplied by ${vendor.vendor_name}`
-
-                        : "Select a vendor to view available products"}
-
-                </p>
 
             </div>
 
@@ -135,9 +70,11 @@ export default function PurchaseOrderItems({
                                 <th
                                     key={column}
                                     className={`whitespace-nowrap px-4 py-3 font-semibold text-gray-600 ${
-                                        [1, 2, 3].includes(index)
+                                        index === 1
                                             ? "text-right"
-                                            : ""
+                                            : index === 2
+                                                ? "w-24 text-center"
+                                                : ""
                                     }`}
                                 >
 
@@ -159,41 +96,26 @@ export default function PurchaseOrderItems({
                             <tr>
 
                                 <td
-                                    colSpan={5}
+                                    colSpan={3}
                                     className="p-10 text-center text-gray-500"
                                 >
 
-                                    Loading vendor products...
+                                    Loading products...
 
                                 </td>
 
                             </tr>
 
-                        ) : !vendor ? (
+                        ) : products.length === 0 ? (
 
                             <tr>
 
                                 <td
-                                    colSpan={5}
+                                    colSpan={3}
                                     className="p-10 text-center text-gray-500"
                                 >
 
-                                    Please select a vendor first.
-
-                                </td>
-
-                            </tr>
-
-                        ) : vendorProducts.length === 0 ? (
-
-                            <tr>
-
-                                <td
-                                    colSpan={5}
-                                    className="p-10 text-center text-gray-500"
-                                >
-
-                                    No active products assigned to this vendor.
+                                    No active products found.
 
                                 </td>
 
@@ -203,17 +125,8 @@ export default function PurchaseOrderItems({
 
                             fields.map((field, index) => {
 
-                                const item = items[index] || {};
-
                                 const itemErrors =
                                     errors.items?.[index];
-
-
-                                const lineTotal =
-
-                                    (Number(item.quantity) || 0) *
-
-                                    (Number(item.purchase_price) || 0);
 
 
                                 return (
@@ -225,23 +138,14 @@ export default function PurchaseOrderItems({
 
                                         {/* Product Selection */}
 
-                                        <td className="min-w-[300px] px-4 py-4">
+                                        <td className="min-w-[260px] px-4 py-4">
 
                                             <select
                                                 {...register(
                                                     `items.${index}.product_id`
                                                 )}
                                                 aria-label={`Product ${index + 1}`}
-                                                value={item.product_id || ""}
                                                 disabled={disabled}
-                                                onChange={(e) =>
-
-                                                    handleProductChange(
-                                                        index,
-                                                        e.target.value
-                                                    )
-
-                                                }
                                                 className={INPUT_CLASS}
                                             >
 
@@ -252,7 +156,7 @@ export default function PurchaseOrderItems({
                                                 </option>
 
 
-                                                {vendorProducts.map((vp) => {
+                                                {products.map((product) => {
 
                                                     const alreadySelected =
                                                         items.some(
@@ -263,7 +167,7 @@ export default function PurchaseOrderItems({
 
                                                                 String(other.product_id) ===
 
-                                                                String(vp.product_id)
+                                                                String(product.id)
 
                                                         );
 
@@ -271,14 +175,14 @@ export default function PurchaseOrderItems({
                                                     return (
 
                                                         <option
-                                                            key={vp.id}
-                                                            value={String(vp.product_id)}
+                                                            key={product.id}
+                                                            value={String(product.id)}
                                                             disabled={alreadySelected}
                                                         >
 
-                                                            {vp.product.name}
+                                                            {product.name}
                                                             {" — "}
-                                                            {vp.product.sku}
+                                                            {product.sku}
 
                                                         </option>
 
@@ -304,7 +208,7 @@ export default function PurchaseOrderItems({
 
                                         {/* Quantity */}
 
-                                        <td className="min-w-[120px] px-4 py-4">
+                                        <td className="w-40 min-w-[130px] px-4 py-4">
 
                                             <input
                                                 type="number"
@@ -332,58 +236,9 @@ export default function PurchaseOrderItems({
                                         </td>
 
 
-                                        {/* Purchase Price */}
-
-                                        <td className="min-w-[150px] px-4 py-4">
-
-                                            <div className="flex overflow-hidden rounded-lg border border-gray-300 focus-within:border-blue-600">
-
-                                                <span className="flex items-center border-r border-gray-300 bg-gray-50 px-3 text-gray-500">
-
-                                                    ₹
-
-                                                </span>
-
-                                                <input
-                                                    type="text"
-                                                    inputMode="decimal"
-                                                    aria-label={`Purchase price ${index + 1}`}
-                                                    placeholder="0.00"
-                                                    disabled={disabled}
-                                                    {...register(
-                                                        `items.${index}.purchase_price`
-                                                    )}
-                                                    className="w-full px-3 py-2 text-right text-sm outline-none"
-                                                />
-
-                                            </div>
-
-
-                                            {itemErrors?.purchase_price && (
-
-                                                <p className="mt-1 text-xs text-red-600">
-
-                                                    {itemErrors.purchase_price.message}
-
-                                                </p>
-
-                                            )}
-
-                                        </td>
-
-
-                                        {/* Line Total */}
-
-                                        <td className="whitespace-nowrap px-4 py-6 text-right font-medium text-gray-900">
-
-                                            {formatCurrency(lineTotal)}
-
-                                        </td>
-
-
                                         {/* Remove Product */}
 
-                                        <td className="px-4 py-4">
+                                        <td className="px-4 py-4 text-center">
 
                                             <button
                                                 type="button"
@@ -424,9 +279,8 @@ export default function PurchaseOrderItems({
                     disabled={
                         disabled ||
                         loading ||
-                        !vendor ||
-                        vendorProducts.length === 0 ||
-                        fields.length >= vendorProducts.length
+                        products.length === 0 ||
+                        fields.length >= products.length
                     }
                     onClick={() => append({ ...EMPTY_ITEM })}
                     className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"

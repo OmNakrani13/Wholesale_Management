@@ -21,7 +21,7 @@ export const STORE_ORDER_STATUSES = [
 ];
 
 
-// A store order still needs products while it is Pending or Partially Delivered.
+// Statuses that still need products
 export const OPEN_STORE_ORDER_STATUSES = [
 
     "Pending",
@@ -59,7 +59,7 @@ export const formatDate = (date) => {
 };
 
 
-// "2026-12-21" in India time, for date inputs.
+// "2026-12-21" in India time, for date inputs
 export const toDateInput = (date) => {
 
     if (!date) return "";
@@ -81,8 +81,7 @@ export const toDateInput = (date) => {
 };
 
 
-// One sentence per thing a delivery did: units delivered, purchase orders
-// raised for the shortage, the new status, and products now below min stock.
+// Summary text shown after a delivery
 export const deliveryMessage = (result) => {
 
     const order = result.store_order;
@@ -91,18 +90,14 @@ export const deliveryMessage = (result) => {
     if (result.delivered_qty > 0) {
 
         parts.push(
-            `Delivered ${result.delivered_qty.toLocaleString("en-IN")} units of ${order.so_number} and deducted them from inventory.`
+            `Delivered ${result.delivered_qty.toLocaleString("en-IN")} units of ${order.so_number}.`
         );
 
     }
 
-    if (result.purchase_orders?.length) {
+    if (result.sales_invoice) {
 
-        parts.push(
-            `Shortage ordered from vendors: ${result.purchase_orders
-                .map((po) => `${po.po_number} (${po.vendor_name})`)
-                .join(", ")}.`
-        );
+        parts.push(`Sales invoice ${result.sales_invoice.invoice_number} created.`);
 
     }
 
@@ -123,8 +118,7 @@ export const deliveryMessage = (result) => {
 };
 
 
-// GST is decided by GST numbers: the same two-digit state code as ours
-// means CGST + SGST; another state means IGST.
+// Same state code as our GSTIN means CGST + SGST, else IGST
 const stateCode = (gstNumber) => {
 
     const value = String(gstNumber || "").trim();
@@ -153,7 +147,7 @@ const safeNumber = (value) => {
 };
 
 
-// Amount of one line after its product discount (%).
+// Line amount after its discount %
 export const lineAmount = (line) => roundMoney(
 
     safeNumber(line.quantity) *
@@ -163,8 +157,7 @@ export const lineAmount = (line) => roundMoney(
 );
 
 
-// Same rules as the backend: line discounts, then the ₹ order discount shared
-// across lines, GST on each line's share, and the benefit over MRP.
+// Same math as backend: order discount split by line, then GST
 // lines: [{ quantity, unit_price, discount_percent, gst_rate, mrp }]
 export const calculateStoreOrderSummary = (
 

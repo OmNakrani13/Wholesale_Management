@@ -42,7 +42,7 @@ const rangeQuery = ({ from, to }) => {
 
 
 // ========================================
-// Sales Invoices (range: { from, to } date-times)
+// Get Sales Invoices
 // ========================================
 
 export const getSalesInvoices = (range, signal) =>
@@ -62,7 +62,7 @@ export const getSalesInvoiceById = (id, signal) =>
 
 
 // ========================================
-// Purchase Invoices (range: { from, to } date-times)
+// Get Purchase Invoices
 // ========================================
 
 export const getPurchaseInvoices = (range, signal) =>

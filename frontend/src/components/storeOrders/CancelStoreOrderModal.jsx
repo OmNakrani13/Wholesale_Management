@@ -11,8 +11,7 @@ import Footer from "../common/Footer";
 import { cancelStoreOrder } from "../../services/storeOrder.service";
 
 
-// Pending: the whole order is cancelled.
-// With deliveries: only the remaining quantities are cancelled (Partially Closed).
+// Cancels the whole order if pending, else only the remaining qty
 export default function CancelStoreOrderModal({
 
     order,

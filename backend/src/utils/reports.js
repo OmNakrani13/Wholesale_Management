@@ -34,8 +34,7 @@ export const getId = (value, label) => {
   return id;
 };
 
-// from / to come from the browser as date-times: the start of the first day
-// and the end of the last day, in the user's own time zone.
+// from/to are date-times from the browser, already in the user's time zone
 export const getDateRange = (query) => {
   const range = {};
 
@@ -58,7 +57,7 @@ export const getDateRange = (query) => {
   return range;
 };
 
-// The browser's time zone offset in minutes (Date#getTimezoneOffset: -330 for India).
+// browser's getTimezoneOffset() in minutes, -330 for India
 export const getTimezoneOffset = (value) => {
   const offset = Number(value ?? 0);
 

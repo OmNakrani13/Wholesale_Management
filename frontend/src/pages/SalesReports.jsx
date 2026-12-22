@@ -86,8 +86,7 @@ const TABS = [
 // Figures of One Invoice
 // ========================================
 
-// With a product chosen, only that product's lines count, with its share
-// of the invoice's order discount.
+// with a product picked, only its lines count + its share of discount
 const figuresOf = (invoice, productId) => {
 
     if (!productId) {
@@ -303,7 +302,7 @@ const useSalesInvoices = (filters, refreshKey) => {
 
     }, [authLoading, fromDate, toDate, invalidRange, refreshKey]);
 
-    // Invoices matching the store, product and number filters.
+    // store, product and number filters
     const productId = filters.productId === "All" ? null : Number(filters.productId);
 
     const query = filters.search.trim().toLowerCase();
@@ -653,7 +652,7 @@ function SalesDashboard({ filters, stores, products }) {
         },
     ];
 
-    // ---------- Daily bars for up to 31 days, monthly bars for longer periods
+    // ---------- Daily bars up to 31 days, monthly after that
 
     const { fromDate, toDate } = filters;
 
@@ -1232,7 +1231,7 @@ export default function SalesReports() {
 
     const [listError, setListError] = useState("");
 
-    // Each tab keeps its own filters, also while the other tab is open.
+    // each tab keeps its own filters
     const dashboardFilters = useSalesFilters();
 
     const reportFilters = useSalesFilters();

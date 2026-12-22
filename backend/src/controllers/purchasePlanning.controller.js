@@ -5,8 +5,6 @@ import { getStockByProduct } from "../utils/stock.js";
 import { handleError } from "../utils/reports.js";
 
 
-// Store orders still need products while Pending or Partially Delivered;
-// purchase orders still bring stock while Pending or Partially Received.
 const OPEN_STORE_ORDER = ["Pending", "Partially_Delivered"];
 const OPEN_PURCHASE_ORDER = ["Pending", "Partially_Received"];
 
@@ -23,25 +21,25 @@ const addUnique = (list, entry) => {
 // GET /api/purchase-planning
 // ========================================
 
-/**
- * For each product the open store orders need, or that is below its min stock:
- *   needed    = quantity still to deliver on open store orders
- *   min_stock = stock to keep (0 for an inactive product: it is not restocked)
- *   shortage  = needed + min_stock - stock
- *   on_order  = quantity still to arrive on open purchase orders
- *   to_order  = shortage - on_order (never below 0)
- * Products to order are grouped by their cheapest vendor (same price: the lower
- * vendor ID), one suggested purchase order per vendor.
- */
+// shortage = needed + min_stock - stock, to_order = shortage - on_order
+// inactive products count min_stock as 0 (not restocked)
 export const getPurchasePlan = async (req, res) => {
   try {
     const wholesalerId = req.user.userId;
 
-    const [products, storeOrders, purchaseOrders, offers] = await Promise.all([
+    const [products, storeOrders, purchaseOrders, stock] = await Promise.all([
       prisma.product.findMany({
         where: { wholesaler_id: wholesalerId },
         orderBy: { name: "asc" },
-        select: { id: true, name: true, sku: true, status: true, min_stock: true },
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          unit: true,
+          status: true,
+          min_stock: true,
+          purchase_price: true,
+        },
       }),
       prisma.storeOrder.findMany({
         where: { wholesaler_id: wholesalerId, status: { in: OPEN_STORE_ORDER } },
@@ -64,24 +62,10 @@ export const getPurchasePlan = async (req, res) => {
           items: { select: { product_id: true, ordered_qty: true, received_qty: true } },
         },
       }),
-      prisma.vendorProduct.findMany({
-        where: {
-          is_active: true,
-          vendor: { wholesaler_id: wholesalerId, status: "Active" },
-          product: { wholesaler_id: wholesalerId, status: "Active" },
-        },
-        orderBy: [{ purchase_price: "asc" }, { vendor_id: "asc" }],
-        select: {
-          product_id: true,
-          purchase_price: true,
-          vendor: { select: { id: true, vendor_name: true } },
-        },
-      }),
+      getStockByProduct(prisma, wholesalerId),
     ]);
 
-    const stock = await getStockByProduct(prisma, wholesalerId, products.map((p) => p.id));
-
-    // ---------- What the open store orders still need
+    // ---------- Needed by open store orders
 
     const needed = new Map();
 
@@ -97,7 +81,7 @@ export const getPurchasePlan = async (req, res) => {
       }
     }
 
-    // ---------- What the open purchase orders still bring
+    // ---------- Coming on open purchase orders
 
     const onOrder = new Map();
 
@@ -113,9 +97,8 @@ export const getPurchasePlan = async (req, res) => {
       }
     }
 
-    // ---------- Store orders that stock and purchase orders do not cover yet
-    // A purchase order raised for a store order serves that order first; the
-    // rest of it and the stock serve the open orders oldest first.
+    // ---------- Store orders not covered yet
+    // a PO raised for a store order serves it first, the rest go oldest first
 
     const left = new Map(
       storeOrders.map((order) => {
@@ -159,15 +142,7 @@ export const getPurchasePlan = async (req, res) => {
       }
     }
 
-    // ---------- Cheapest vendor of each product
-
-    const cheapest = new Map();
-
-    for (const offer of offers) {
-      if (!cheapest.has(offer.product_id)) cheapest.set(offer.product_id, offer);
-    }
-
-    // ---------- One row per product that is short
+    // ---------- One row per short product
 
     const rows = [];
 
@@ -179,16 +154,18 @@ export const getPurchasePlan = async (req, res) => {
       const minStock = active ? product.min_stock : 0;
       const shortage = need.quantity + minStock - inStock;
 
-      // Stock covers the open orders and the min stock.
+      // enough stock
       if (shortage <= 0) continue;
 
-      const offer = cheapest.get(product.id);
       const toOrder = Math.max(0, shortage - incoming.quantity);
+      const price = Number(product.purchase_price);
 
       rows.push({
         product_id: product.id,
         name: product.name,
         sku: product.sku,
+        unit: product.unit,
+        active,
         needed: need.quantity,
         min_stock: minStock,
         stock: inStock,
@@ -196,54 +173,23 @@ export const getPurchasePlan = async (req, res) => {
         on_order: incoming.quantity,
         purchase_orders: incoming.orders,
         to_order: toOrder,
-        // The part of to_order the store orders need (the rest is for the min stock).
+        // part needed by store orders, the rest is for min stock
         order_short: Math.max(0, need.quantity - inStock - incoming.quantity),
         low: active && inStock < product.min_stock,
         stock_status:
           inStock === 0 ? "Out of Stock" : inStock < product.min_stock ? "Low Stock" : "In Stock",
         store_orders: need.orders,
         uncovered_orders: uncovered.get(product.id) || [],
-        vendor: offer ? offer.vendor : null,
-        price: offer ? Number(offer.purchase_price) : 0,
+        price,
+        cost: roundMoney(toOrder * price),
       });
     }
 
     rows.sort((a, b) => b.to_order - a.to_order || a.name.localeCompare(b.name));
 
-    // ---------- One suggested purchase order per vendor
-
-    const groups = new Map();
-
-    for (const row of rows) {
-      if (!row.to_order || !row.vendor) continue;
-
-      const group = groups.get(row.vendor.id) || {
-        vendor: row.vendor,
-        rows: [],
-        quantity: 0,
-        cost: 0,
-        store_orders: [],
-        restock: false,
-      };
-
-      group.rows.push(row);
-      group.quantity += row.to_order;
-      group.cost = roundMoney(group.cost + row.to_order * row.price);
-      if (row.to_order > row.order_short) group.restock = true;
-      row.uncovered_orders.forEach((order) => addUnique(group.store_orders, order));
-
-      groups.set(row.vendor.id, group);
-    }
-
     return res.status(200).json({
       success: true,
-      plan: {
-        rows,
-        groups: [...groups.values()],
-        no_vendor: rows
-          .filter((row) => row.to_order && !row.vendor)
-          .map((row) => ({ product_id: row.product_id, name: row.name, to_order: row.to_order })),
-      },
+      plan: { rows },
     });
   } catch (error) {
     return handleError(res, error, "Get purchase plan error", "Failed to fetch purchase plan");

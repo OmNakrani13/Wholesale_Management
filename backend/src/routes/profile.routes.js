@@ -20,7 +20,7 @@ import { authenticate } from "../middleware/auth.middleware.js";
 
 import { validate } from "../middleware/validate.middleware.js";
 
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 
 
 const router = express.Router();

@@ -19,7 +19,7 @@ import { authenticate } from "../middleware/auth.middleware.js";
 
 const router = express.Router();
 
-// Each open tab refreshes about every 15 minutes, so this limit is looser.
+// looser limit, every open tab refreshes about every 15 min
 const sessionLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 100,

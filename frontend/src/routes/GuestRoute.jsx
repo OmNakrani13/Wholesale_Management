@@ -3,9 +3,7 @@ import { Outlet, useNavigate } from "react-router-dom";
 
 import { getAccessToken, refreshSession } from "../services/api";
 
-// Wraps the login and register pages. A user who is still logged in (for
-// example with "remember me") goes straight to the dashboard instead of
-// seeing the login form again.
+// Logged-in users (remember me) skip login and go to the dashboard
 export default function GuestRoute() {
 
     const navigate = useNavigate();

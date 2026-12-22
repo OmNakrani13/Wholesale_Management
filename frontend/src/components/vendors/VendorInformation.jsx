@@ -1,11 +1,10 @@
 export default function VendorInformation({
     vendor,
-    totalProducts,
 }) {
     return (
         <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
 
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
 
                 {/* Vendor Information */}
 
@@ -66,19 +65,6 @@ export default function VendorInformation({
 
                     <p className="text-sm leading-relaxed text-gray-700">
                         {vendor.address}
-                    </p>
-                </div>
-
-
-                {/* Total Products */}
-
-                <div>
-                    <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500">
-                        Total Products
-                    </h3>
-
-                    <p className="text-2xl font-bold text-gray-900">
-                        {totalProducts ?? "—"}
                     </p>
                 </div>
 

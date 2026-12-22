@@ -66,52 +66,6 @@ const getVendorId = (id) => {
 
 
 // ========================================
-// Helper: Format Vendor Response
-// ========================================
-
-const formatVendor = ({ _count, ...vendor }) => ({
-
-    ...vendor,
-
-    total_products: _count?.products ?? 0,
-
-});
-
-
-// ========================================
-// Helper: Count Active Vendor Products
-// ========================================
-
-const productCount = (wholesalerId) => ({
-
-    _count: {
-
-        select: {
-
-            products: {
-
-                where: {
-
-                    is_active: true,
-
-                    product: {
-
-                        wholesaler_id: wholesalerId,
-
-                    },
-
-                },
-
-            },
-
-        },
-
-    },
-
-});
-
-
-// ========================================
 // Helper: Handle Controller Errors
 // ========================================
 
@@ -178,69 +132,36 @@ export const getVendors = async (req, res) => {
 
         const userId = req.user.userId;
 
-        const wholesaler = await getWholesaler(userId);
+        // run together, each query is a round trip
+        const [, vendors] = await Promise.all([
 
-        const vendors = await prisma.vendor.findMany({
+            getWholesaler(userId),
 
-            where: {
+            prisma.vendor.findMany({
 
-                wholesaler_id: wholesaler.id,
+                where: {
 
-            },
-
-            include: {
-
-                _count: {
-
-                    select: {
-
-                        products: {
-
-                            where: {
-
-                                is_active: true,
-
-                                product: {
-
-                                    wholesaler_id: wholesaler.id,
-
-                                },
-
-                            },
-
-                        },
-
-                    },
+                    wholesaler_id: userId,
 
                 },
 
-            },
+                orderBy: {
 
-            orderBy: {
+                    created_at: "desc",
 
-                created_at: "desc",
+                },
 
-            },
+            }),
 
-        });
-        const formattedVendors = vendors.map(
+        ]);
 
-            ({ _count, ...vendor }) => ({
-
-                ...vendor,
-
-                total_products: _count.products,
-
-            })
-
-        );
         return res.status(200).json({
 
             success: true,
 
-            total: formattedVendors.length,
+            total: vendors.length,
 
-            vendors: formattedVendors,
+            vendors,
 
         });
 
@@ -278,8 +199,6 @@ export const getVendorById = async (req, res) => {
 
             },
 
-            include: productCount(wholesaler.id),
-
         });
 
         if (!vendor) {
@@ -298,7 +217,7 @@ export const getVendorById = async (req, res) => {
 
             success: true,
 
-            vendor: formatVendor(vendor),
+            vendor,
 
         });
 
@@ -372,7 +291,7 @@ export const createVendor = async (req, res) => {
 
             message: "Vendor created successfully",
 
-            vendor: formatVendor(vendor),
+            vendor,
 
         });
 
@@ -443,8 +362,6 @@ export const updateVendor = async (req, res) => {
 
             },
 
-            include: productCount(wholesaler.id),
-
         });
 
 
@@ -454,7 +371,7 @@ export const updateVendor = async (req, res) => {
 
             message: "Vendor updated successfully",
 
-            vendor: formatVendor(vendor),
+            vendor,
 
         });
 
@@ -499,8 +416,6 @@ export const updateVendorStatus = async (req, res) => {
                 status,
             },
 
-            include: productCount(wholesaler.id),
-
         });
 
 
@@ -513,7 +428,7 @@ export const updateVendorStatus = async (req, res) => {
                     ? "Vendor activated successfully"
                     : "Vendor deactivated successfully",
 
-            vendor: formatVendor(vendor),
+            vendor,
 
         });
 

@@ -6,14 +6,14 @@ export const roundMoney = (amount) =>
   Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
 
 
-// The first two digits of a GSTIN are the state code.
+// first 2 digits of a GSTIN = state code
 const stateCode = (gstNumber) => {
   const value = String(gstNumber || "").trim();
   return /^\d{2}/.test(value) ? value.slice(0, 2) : "";
 };
 
 
-// Another state means IGST; the same state (or a missing GSTIN) means CGST + SGST.
+// other state -> IGST, same state or no GSTIN -> CGST + SGST
 export const isInterState = (ourGstNumber, theirGstNumber) => {
   const ours = stateCode(ourGstNumber);
   const theirs = stateCode(theirGstNumber);
@@ -21,7 +21,7 @@ export const isInterState = (ourGstNumber, theirGstNumber) => {
 };
 
 
-// Amount of one line after its product discount (%).
+// line amount after product discount %
 export const lineAmount = (line) =>
   roundMoney(
     Number(line.quantity) *
@@ -30,15 +30,8 @@ export const lineAmount = (line) =>
   );
 
 
-/**
- * Totals of an order.
- * lines: [{ quantity, unit_price, discount_percent?, gst_rate, mrp? }]
- *   subtotal = sum of line amounts (after product discounts)
- *   taxable  = subtotal - order discount (₹)
- *   GST      = each line's rate on its share of the taxable amount,
- *              split into CGST + SGST, or IGST for another state
- *   benefit  = MRP value of the lines - grand total
- */
+// taxable = subtotal - order discount, GST is per line on its share
+// benefit = MRP value - grand total
 export const calculateOrderTotals = (lines, discount = 0, interState = false) => {
   const amounts = lines.map(lineAmount);
 
@@ -53,8 +46,7 @@ export const calculateOrderTotals = (lines, discount = 0, interState = false) =>
   const orderDiscount = roundMoney(Math.min(Math.max(Number(discount) || 0, 0), subtotal));
   const taxableAmount = roundMoney(subtotal - orderDiscount);
 
-  // Share the order discount out in proportion to each line amount;
-  // the last line takes what is left so the shares add up exactly.
+  // split order discount by line amount, last line takes the rest
   const lastIndex = amounts.reduce((last, amount, index) => (amount > 0 ? index : last), -1);
   let allocated = 0;
 

@@ -126,7 +126,7 @@ export default function PurchaseInvoiceReports() {
 
 
     // ========================================
-    // Fetch Purchase Invoices of the Date Range
+    // Fetch Purchase Invoices
     // ========================================
 
     useEffect(() => {

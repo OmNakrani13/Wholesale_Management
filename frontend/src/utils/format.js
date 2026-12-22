@@ -1,5 +1,4 @@
-// Created once and reused: building an Intl.NumberFormat is slow,
-// and tables call this for every cell on every render.
+// Build the formatter once, tables call this for every cell
 const rupees = new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",

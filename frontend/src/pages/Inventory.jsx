@@ -13,20 +13,15 @@ import InventoryStats from "../components/inventory/InventoryStats";
 
 import InventoryTable from "../components/inventory/InventoryTable";
 
-import StockMovementTable from "../components/inventory/StockMovementTable";
-
 import StockAdjustModal from "../components/inventory/StockAdjustModal";
 
 import {
     getInventory,
     getInventorySummary,
-    getStockMovements,
 } from "../services/inventory.service";
 
 
 const PAGE_SIZE = 15;
-
-const MOVEMENT_PAGE_SIZE = 10;
 
 
 const INITIAL_SUMMARY = {
@@ -126,27 +121,15 @@ export default function Inventory() {
 
     const [inventory, setInventory] = useState([]);
 
-    const [movements, setMovements] = useState([]);
-
-    const [movementTotal, setMovementTotal] = useState(0);
-
-    const [activeTab, setActiveTab] = useState("inventory");
-
     const [search, setSearch] = useState("");
 
     const [stockFilter, setStockFilter] = useState("all");
 
     const [page, setPage] = useState(1);
 
-    const [movementPage, setMovementPage] = useState(1);
-
     const [loading, setLoading] = useState(true);
 
-    const [movementLoading, setMovementLoading] = useState(true);
-
     const [serverError, setServerError] = useState("");
-
-    const [movementError, setMovementError] = useState("");
 
     const [selectedProduct, setSelectedProduct] = useState(null);
 
@@ -247,134 +230,6 @@ export default function Inventory() {
 
 
     // ========================================
-    // Fetch Stock Movement History
-    // ========================================
-
-    useEffect(() => {
-
-        if (
-            authLoading ||
-            activeTab !== "movements"
-        ) {
-            return;
-        }
-
-
-        const controller = new AbortController();
-
-
-        const fetchMovements = async () => {
-
-            setMovementLoading(true);
-
-            setMovementError("");
-
-
-            try {
-
-                const result = await getStockMovements(
-
-                    movementPage,
-
-                    MOVEMENT_PAGE_SIZE,
-
-                    controller.signal
-
-                );
-
-
-                if (controller.signal.aborted) return;
-
-
-                // Validate API Response
-
-                const total = Number(
-                    result?.pagination?.total ?? result?.total
-                );
-
-
-                if (
-                    !Array.isArray(result?.movements) ||
-                    !Number.isSafeInteger(total) ||
-                    total < 0
-                ) {
-
-                    throw new Error(
-                        "Invalid stock movement response"
-                    );
-
-                }
-
-
-                const totalPages = Math.max(
-                    1,
-                    Math.ceil(total / MOVEMENT_PAGE_SIZE)
-                );
-
-
-                // Correct page if total records have changed
-
-                if (movementPage > totalPages) {
-
-                    setMovementPage(totalPages);
-
-                    return;
-
-                }
-
-
-                setMovements(result.movements);
-
-                setMovementTotal(total);
-
-
-            } catch (error) {
-
-                if (
-                    controller.signal.aborted ||
-                    error.name === "AbortError"
-                ) {
-                    return;
-                }
-
-
-                setMovementError(
-                    error.message ||
-                    "Failed to fetch stock movements"
-                );
-
-
-            } finally {
-
-                if (!controller.signal.aborted) {
-
-                    setMovementLoading(false);
-
-                }
-
-            }
-
-        };
-
-
-        fetchMovements();
-
-
-        return () => {
-
-            controller.abort();
-
-        };
-
-    }, [
-        activeTab,
-        authLoading,
-        movementPage,
-        refreshKey,
-    ]);
-
-
-    // ========================================
     // Search and Filter
     // ========================================
 
@@ -461,27 +316,6 @@ export default function Inventory() {
 
 
     // ========================================
-    // Handle Tab Change
-    // ========================================
-
-    const handleTabChange = (tab) => {
-
-        if (tab === activeTab) return;
-
-        if (tab === "movements") {
-
-            setMovementLoading(true);
-
-            setMovementError("");
-
-        }
-
-        setActiveTab(tab);
-
-    };
-
-
-    // ========================================
     // Handle Stock Adjustment Success
     // ========================================
 
@@ -502,12 +336,7 @@ export default function Inventory() {
 
         authLoading ||
 
-        loading ||
-
-        (
-            activeTab === "movements" &&
-            movementLoading
-        );
+        loading;
 
 
     // ========================================
@@ -530,7 +359,7 @@ export default function Inventory() {
                     </h1>
 
                     <p className="mt-1 text-sm text-gray-500">
-                        Manage stock and monitor inventory movements.
+                        Manage stock levels.
                     </p>
 
                 </div>
@@ -585,218 +414,101 @@ export default function Inventory() {
             <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
 
 
-                {/* Tabs */}
+                {/* Search and Filters */}
 
-                <div className="flex gap-6 border-b border-gray-200 px-5">
+                <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 p-5">
 
-                    <button
-                        type="button"
-                        onClick={() =>
-                            handleTabChange("inventory")
-                        }
-                        className={`cursor-pointer border-b-2 py-4 text-sm font-semibold ${
-                            activeTab === "inventory"
-                                ? "border-blue-600 text-blue-600"
-                                : "border-transparent text-gray-500"
-                        }`}
+                    <div className="relative w-full sm:max-w-sm">
+
+                        <Search
+                            size={18}
+                            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                        />
+
+                        <input
+                            type="text"
+                            value={search}
+                            onChange={(e) => {
+
+                                setSearch(e.target.value);
+
+                                setPage(1);
+
+                            }}
+                            placeholder="Search product or SKU..."
+                            className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-blue-600"
+                        />
+
+                    </div>
+
+
+                    <select
+                        value={stockFilter}
+                        onChange={(e) => {
+
+                            setStockFilter(e.target.value);
+
+                            setPage(1);
+
+                        }}
+                        className="rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none"
                     >
 
-                        Current Inventory
+                        <option value="all">
+                            All Stock Status
+                        </option>
 
-                    </button>
+                        <option value="in_stock">
+                            In Stock
+                        </option>
 
+                        <option value="low_stock">
+                            Low Stock
+                        </option>
 
-                    <button
-                        type="button"
-                        onClick={() =>
-                            handleTabChange("movements")
-                        }
-                        className={`cursor-pointer border-b-2 py-4 text-sm font-semibold ${
-                            activeTab === "movements"
-                                ? "border-blue-600 text-blue-600"
-                                : "border-transparent text-gray-500"
-                        }`}
-                    >
+                        <option value="out_of_stock">
+                            Out of Stock
+                        </option>
 
-                        Stock Movement History
-
-                    </button>
+                    </select>
 
                 </div>
 
 
-                {/* Current Inventory */}
+                {/* Inventory Loading */}
 
-                {activeTab === "inventory" && (
+                {loading || authLoading ? (
 
-                    <>
+                    <div className="py-16 text-center text-sm text-gray-500">
 
-                        {/* Search and Filters */}
+                        Loading inventory...
 
-                        <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 p-5">
+                    </div>
 
-                            <div className="relative w-full sm:max-w-sm">
-
-                                <Search
-                                    size={18}
-                                    className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-                                />
-
-                                <input
-                                    type="text"
-                                    value={search}
-                                    onChange={(e) => {
-
-                                        setSearch(e.target.value);
-
-                                        setPage(1);
-
-                                    }}
-                                    placeholder="Search product or SKU..."
-                                    className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-blue-600"
-                                />
-
-                            </div>
-
-
-                            <select
-                                value={stockFilter}
-                                onChange={(e) => {
-
-                                    setStockFilter(e.target.value);
-
-                                    setPage(1);
-
-                                }}
-                                className="rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none"
-                            >
-
-                                <option value="all">
-                                    All Stock Status
-                                </option>
-
-                                <option value="in_stock">
-                                    In Stock
-                                </option>
-
-                                <option value="low_stock">
-                                    Low Stock
-                                </option>
-
-                                <option value="out_of_stock">
-                                    Out of Stock
-                                </option>
-
-                            </select>
-
-                        </div>
-
-
-                        {/* Inventory Loading */}
-
-                        {loading || authLoading ? (
-
-                            <div className="py-16 text-center text-sm text-gray-500">
-
-                                Loading inventory...
-
-                            </div>
-
-                        ) : !serverError ? (
-
-                            <>
-
-                                {/* Inventory Table */}
-
-                                <InventoryTable
-                                    inventory={paginatedInventory}
-                                    onAdjust={setSelectedProduct}
-                                />
-
-
-                                {/* Inventory Pagination */}
-
-                                <InventoryPagination
-                                    page={currentPage}
-                                    total={filteredInventory.length}
-                                    pageSize={PAGE_SIZE}
-                                    onChange={setPage}
-                                />
-
-                            </>
-
-                        ) : null}
-
-                    </>
-
-                )}
-
-
-                {/* Stock Movement History */}
-
-                {activeTab === "movements" && (
+                ) : !serverError ? (
 
                     <>
 
-                        {/* Movement Error */}
+                        {/* Inventory Table */}
 
-                        {movementError && (
-
-                            <div
-                                role="alert"
-                                className="m-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600"
-                            >
-
-                                {movementError}
-
-                            </div>
-
-                        )}
+                        <InventoryTable
+                            inventory={paginatedInventory}
+                            onAdjust={setSelectedProduct}
+                        />
 
 
-                        {/* Movement Loading */}
+                        {/* Inventory Pagination */}
 
-                        {movementLoading || authLoading ? (
-
-                            <div className="py-16 text-center text-sm text-gray-500">
-
-                                Loading stock movements...
-
-                            </div>
-
-                        ) : !movementError ? (
-
-                            <>
-
-                                {/* Stock Movement Table */}
-
-                                <StockMovementTable
-                                    movements={movements}
-                                />
-
-
-                                {/* Movement Pagination */}
-
-                                <InventoryPagination
-                                    page={movementPage}
-                                    total={movementTotal}
-                                    pageSize={MOVEMENT_PAGE_SIZE}
-                                    onChange={(nextPage) => {
-
-                                        setMovementLoading(true);
-
-                                        setMovementPage(nextPage);
-
-                                    }}
-                                />
-
-                            </>
-
-                        ) : null}
+                        <InventoryPagination
+                            page={currentPage}
+                            total={filteredInventory.length}
+                            pageSize={PAGE_SIZE}
+                            onChange={setPage}
+                        />
 
                     </>
 
-                )}
+                ) : null}
 
             </section>
 

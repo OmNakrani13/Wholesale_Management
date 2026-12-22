@@ -225,7 +225,6 @@ export default function StoreOrders() {
     };
 
 
-    // Replace the changed order in the list.
     const updateOrder = (updated) => {
 
         setOrders((previous) =>

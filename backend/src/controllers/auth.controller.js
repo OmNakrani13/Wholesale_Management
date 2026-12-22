@@ -19,6 +19,8 @@ import {
   revokeRefreshToken,
 } from "../services/refreshToken.service.js";
 
+import { logError } from "../middleware/logger.middleware.js";
+
 const wholesalerSelect = {
   id: true,
   business_name: true,
@@ -31,7 +33,7 @@ const wholesalerSelect = {
   updated_at: true,
 };
 
-// Access token in the response body, refresh token in an httpOnly cookie.
+// access token in the body, refresh token in an httpOnly cookie
 const startSession = async (res, userId, rememberMe = false) => {
   const refresh = await issueRefreshToken(userId, rememberMe);
 
@@ -108,7 +110,7 @@ export const register = async (req, res) => {
       });
     }
 
-    console.error("Registration error:", error.code || error.name);
+    logError("Registration error", error);
 
     return res.status(500).json({
       success: false,
@@ -127,7 +129,6 @@ export const login = async (req, res) => {
 
     const { email, password, remember_me } = req.body;
 
-    // Find wholesaler
     const wholesaler = await prisma.wholesaler.findUnique({
       where: { email },
     });
@@ -139,7 +140,6 @@ export const login = async (req, res) => {
       });
     }
 
-    // Verify password
     const isPasswordValid = await comparePassword(
       password,
       wholesaler.hashed_password
@@ -152,19 +152,19 @@ export const login = async (req, res) => {
       });
     }
 
-    // Update last login time
-    await prisma.wholesaler.update({
-      where: {
-        id: wholesaler.id,
-      },
-      data: {
-        last_login_at: new Date(),
-      },
-    });
+    // run together, each query is a round trip
+    const [, token] = await Promise.all([
+      prisma.wholesaler.update({
+        where: {
+          id: wholesaler.id,
+        },
+        data: {
+          last_login_at: new Date(),
+        },
+      }),
+      startSession(res, wholesaler.id, remember_me),
+    ]);
 
-    const token = await startSession(res, wholesaler.id, remember_me);
-
-    // Remove hashed password from response
     const { hashed_password, ...safeWholesaler } = wholesaler;
 
     return res.status(200).json({
@@ -176,7 +176,7 @@ export const login = async (req, res) => {
 
   } catch (error) {
 
-    console.error("Login error:", error.code || error.name);
+    logError("Login error", error);
 
     return res.status(500).json({
       success: false,
@@ -227,12 +227,15 @@ export const getMe = async (req, res) => {
 // REFRESH ACCESS TOKEN
 // ===============================
 
-// Uses the refresh-token cookie to issue a new access token, and swaps the
-// refresh token for a new one (rotation), so each refresh token works only once.
+// rotation: each refresh token works only once
 export const refresh = async (req, res) => {
   try {
 
-    const result = await rotateRefreshToken(req.cookies?.[REFRESH_COOKIE]);
+    // user comes with the token, saves a round trip
+    const result = await rotateRefreshToken(
+      req.cookies?.[REFRESH_COOKIE],
+      wholesalerSelect
+    );
 
     if (result.status === "reused") {
       console.warn(
@@ -242,10 +245,7 @@ export const refresh = async (req, res) => {
 
     const user =
       result.status === "rotated" || result.status === "concurrent"
-        ? await prisma.wholesaler.findUnique({
-          where: { id: result.userId },
-          select: wholesalerSelect,
-        })
+        ? result.user
         : null;
 
     if (!user) {
@@ -267,7 +267,7 @@ export const refresh = async (req, res) => {
 
   } catch (error) {
 
-    console.error("Refresh error:", error.code || error.name);
+    logError("Refresh error", error);
 
     return res.status(500).json({
       success: false,
@@ -281,7 +281,6 @@ export const refresh = async (req, res) => {
 // LOGOUT
 // ===============================
 
-// Revokes this login's refresh tokens and removes the cookie.
 export const logout = async (req, res) => {
   try {
 
@@ -296,7 +295,7 @@ export const logout = async (req, res) => {
 
   } catch (error) {
 
-    console.error("Logout error:", error.code || error.name);
+    logError("Logout error", error);
 
     clearRefreshCookie(res);
 

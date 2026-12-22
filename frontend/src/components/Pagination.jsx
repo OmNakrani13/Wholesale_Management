@@ -5,8 +5,7 @@ const MAX_BUTTONS = 5;
 const arrowClass =
     "cursor-pointer rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40";
 
-// "Showing 1 – 15 of 42 products" and the page buttons.
-// It knows nothing about products, so any list page can use it.
+// Reusable pagination for any list page
 export default function Pagination({
     page,
     totalPages,
@@ -19,7 +18,7 @@ export default function Pagination({
     const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
     const last = Math.min(page * pageSize, total);
 
-    // At most 5 page numbers, kept around the current page.
+    // Max 5 page buttons around the current page
     const start = Math.max(
         1,
         Math.min(page - 2, totalPages - MAX_BUTTONS + 1)

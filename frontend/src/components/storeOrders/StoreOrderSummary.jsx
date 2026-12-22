@@ -26,8 +26,7 @@ function SummaryRow({ label, value }) {
 }
 
 
-// Order Summary of a store order. With `register` the order discount
-// is an input (create / edit); without it the summary is read-only.
+// Order discount is editable only when register is passed
 export default function StoreOrderSummary({
 
     summary,

@@ -5,46 +5,41 @@ import {
     useEffect,
 } from "react";
 
+import {
+    getAccessToken,
+    setAccessToken as storeAccessToken,
+    onAccessTokenChange,
+    refreshSession,
+    logout as endSession,
+} from "../services/api";
+
 const AuthContext = createContext(null);
 
-const API_URL = import.meta.env.VITE_API_URL;
-
-// Prevent duplicate refresh requests during initialization.
-let refreshPromise = null;
-
-const restoreSession = () => {
-
-    if (!refreshPromise) {
-
-        refreshPromise = fetch(`${API_URL}/auth/refresh`, {
-            method: "POST",
-            credentials: "include",
-        })
-            .then(async (response) => {
-
-                if (!response.ok) return null;
-
-                return response.json();
-
-            })
-            .finally(() => {
-                refreshPromise = null;
-            });
-
-    }
-
-    return refreshPromise;
-};
+// Token lives in services/api.js, this context just mirrors it
 
 export function AuthProvider({ children }) {
 
-    const [accessToken, setAccessToken] = useState(null);
+    const [accessToken, setAccessToken] = useState(getAccessToken);
 
     const [user, setUser] = useState(null);
 
     const [loading, setLoading] = useState(true);
 
-    // Restore authentication after browser refresh.
+    // Track token changes from login, refresh, logout and expiry
+
+    useEffect(() => {
+
+        return onAccessTokenChange((token) => {
+
+            setAccessToken(token);
+
+            if (!token) setUser(null);
+
+        });
+
+    }, []);
+
+    // Restore the session after a page reload
 
     useEffect(() => {
 
@@ -54,19 +49,23 @@ export function AuthProvider({ children }) {
 
             try {
 
-                const result = await restoreSession();
+                // Reuses the layout's refresh call if one is running
+                const result = getAccessToken()
+                    ? null
+                    : await refreshSession();
 
-                if (active && result?.token) {
+                if (active && result?.user) {
 
-                    setAccessToken(result.token);
-
-                    setUser(result.user || null);
+                    setUser(result.user);
 
                 }
 
             } catch (error) {
 
-                console.error("Session restoration failed:", error);
+                // 401 just means no refresh cookie, not an error
+                if (!error.status) {
+                    console.error("Session restoration failed:", error);
+                }
 
             } finally {
 
@@ -88,23 +87,15 @@ export function AuthProvider({ children }) {
 
     const login = (token, userData) => {
 
-        setAccessToken(token);
+        storeAccessToken(token);
         setUser(userData);
 
     };
 
     const logout = async () => {
 
-        const response = await fetch(`${API_URL}/auth/logout`, {
-            method: "POST",
-            credentials: "include",
-        });
+        await endSession();
 
-        if (!response.ok) {
-            throw new Error("Logout failed.");
-        }
-
-        setAccessToken(null);
         setUser(null);
 
     };
@@ -113,7 +104,7 @@ export function AuthProvider({ children }) {
         <AuthContext.Provider
             value={{
                 accessToken,
-                setAccessToken,
+                setAccessToken: storeAccessToken,
                 user,
                 setUser,
                 loading,

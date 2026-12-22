@@ -32,7 +32,7 @@ const router = express.Router();
 
 
 // ========================================
-// Authentication for All Store Routes
+// Authentication
 // ========================================
 
 router.use(authenticate);

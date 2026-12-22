@@ -6,6 +6,7 @@ const COLUMNS = [
     { label: "Product Name" },
     { label: "Category" },
     { label: "Unit" },
+    { label: "Purchase Price", right: true },
     { label: "Selling Price", right: true },
     { label: "MRP", right: true },
     { label: "GST Rate", right: true },
@@ -22,8 +23,7 @@ const tdClass =
 const actionClass =
     "cursor-pointer text-sm font-medium hover:underline";
 
-// Shows the rows it is given. The page decides which products those are
-// and what happens on View / Edit / Activate / Deactivate (onAction).
+// Only renders rows, the page handles actions via onAction
 export default function ProductTable({ products, emptyMessage, onAction }) {
     return (
         <div className="overflow-x-auto">
@@ -59,6 +59,7 @@ export default function ProductTable({ products, emptyMessage, onAction }) {
                                 <td className={`${tdClass} font-medium text-gray-900`}>{product.name}</td>
                                 <td className={tdClass}>{product.category || "—"}</td>
                                 <td className={tdClass}>{product.unit}</td>
+                                <td className={`${tdClass} text-right`}>{formatCurrency(product.purchase_price)}</td>
                                 <td className={`${tdClass} text-right`}>{formatCurrency(product.selling_price)}</td>
                                 <td className={`${tdClass} text-right`}>{formatCurrency(product.mrp)}</td>
                                 <td className={`${tdClass} text-right`}>{product.gst_rate}%</td>

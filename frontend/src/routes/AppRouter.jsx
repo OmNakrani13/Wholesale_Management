@@ -10,7 +10,6 @@ import GuestRoute from "./GuestRoute";
 import Products from "../pages/Products";
 import Inventory from "../pages/Inventory";
 import Vendors from "../pages/Vendors";
-import VendorDetails from "../pages/VendorDetails";
 import Stores from "../pages/Stores";
 import PurchaseOrders from "../pages/PurchaseOrders";
 import CreatePurchaseOrder from "../pages/CreatePurchaseOrder";
@@ -21,6 +20,7 @@ import StoreOrderDetails from "../pages/StoreOrderDetails";
 import PurchasePlanning from "../pages/PurchasePlanning";
 import SalesReports from "../pages/SalesReports";
 import PurchaseInvoiceReports from "../pages/PurchaseInvoiceReports";
+import StockMovementReports from "../pages/StockMovementReports";
 import SalesInvoiceDetails from "../pages/SalesInvoiceDetails";
 import PurchaseInvoiceDetails from "../pages/PurchaseInvoiceDetails";
 import Profile from "../pages/Profile";
@@ -86,10 +86,6 @@ const router = createBrowserRouter([
                 element: <Vendors />,
             },
             {
-                path: "/vendors/:id",
-                element: <VendorDetails />,
-            },
-            {
                 path: "/purchase-orders",
                 element: <PurchaseOrders />,
             },
@@ -148,6 +144,10 @@ const router = createBrowserRouter([
             {
                 path: "/purchase-invoices/:id",
                 element: <PurchaseInvoiceDetails />,
+            },
+            {
+                path: "/stock-movement-reports",
+                element: <StockMovementReports />,
             },
 
 

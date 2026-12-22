@@ -17,7 +17,7 @@ export const UNITS = [
 
 export const GST_RATES = [0, 5, 18, 40];
 
-// Form inputs are strings: check the field is filled in, then turn it into a number.
+// Inputs are strings, so check it's filled, then make it a number
 const amount = (label) =>
   z
     .string()
@@ -45,6 +45,8 @@ export const productSchema = z
       .max(40, "SKU is too long"),
 
     unit: z.enum(UNITS, { error: "Select a unit" }),
+
+    purchase_price: amount("Purchase price"),
 
     selling_price: amount("Selling price"),
 

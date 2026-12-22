@@ -90,9 +90,8 @@ const formatStore = (store, totals) => ({
 // Helper: Orders and Sales of Stores
 // ========================================
 
-// total_orders = every store order of the store
-// total_sales  = what was delivered: delivered quantities at the order's
-//                prices, its share of the order discount, plus GST
+// total_sales = delivered qty at order prices - discount share + GST
+// no storeIds -> every store
 const getStoreTotals = async (wholesalerId, storeIds) => {
 
     const orders = await prisma.storeOrder.findMany({
@@ -101,9 +100,11 @@ const getStoreTotals = async (wholesalerId, storeIds) => {
 
             wholesaler_id: wholesalerId,
 
-            store_id: {
-                in: storeIds,
-            },
+            ...(storeIds && {
+                store_id: {
+                    in: storeIds,
+                },
+            }),
 
         },
 
@@ -159,7 +160,7 @@ const getStoreTotals = async (wholesalerId, storeIds) => {
                 0
             );
 
-            // The order discount is shared out in proportion to what was delivered.
+            // discount share in proportion to what was delivered
             const discount = orderSubtotal
                 ? roundMoney(Number(order.discount) * deliveredSubtotal / orderSubtotal)
                 : 0;
@@ -250,24 +251,26 @@ export const getStores = async (req, res) => {
 
         const userId = req.user.userId;
 
-        const wholesaler = await getWholesaler(userId);
+        // run together, each query is a round trip
+        const [, stores, totals] = await Promise.all([
 
-        const stores = await prisma.store.findMany({
+            getWholesaler(userId),
 
-            where: {
-                wholesaler_id: wholesaler.id,
-            },
+            prisma.store.findMany({
 
-            orderBy: {
-                created_at: "desc",
-            },
+                where: {
+                    wholesaler_id: userId,
+                },
 
-        });
+                orderBy: {
+                    created_at: "desc",
+                },
 
-        const totals = await getStoreTotals(
-            wholesaler.id,
-            stores.map((store) => store.id)
-        );
+            }),
+
+            getStoreTotals(userId),
+
+        ]);
 
         return res.status(200).json({
 

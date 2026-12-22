@@ -11,9 +11,7 @@ const createError = (status, message) => {
   return error;
 };
 
-/**
- * Compute total stock and value for a product from its price batches.
- */
+// total stock and value from the batches
 const aggregateBatches = (batches) => {
   let current_stock = 0;
   let total_value = 0;
@@ -60,7 +58,7 @@ export const getInventorySummary = async (req, res) => {
       if (current_stock === 0) {
         out_of_stock_products += 1;
       } else if (current_stock < product.min_stock) {
-        // Below the min stock is low; exactly the min stock is enough.
+        // equal to min stock is still ok
         low_stock_products += 1;
       }
     }
@@ -161,87 +159,6 @@ export const getInventory = async (req, res) => {
   }
 };
 
-export const getStockMovements = async (req, res) => {
-  try {
-    const wholesalerId = req.user.userId;
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
-    const skip = (page - 1) * limit;
-
-    const [movements, total] = await Promise.all([
-      prisma.stockMovement.findMany({
-        where: { wholesaler_id: wholesalerId },
-        orderBy: { created_at: "desc" },
-        skip,
-        take: limit,
-        include: {
-          product: {
-            select: { id: true, name: true, sku: true, unit: true },
-          },
-        },
-      }),
-      prisma.stockMovement.count({
-        where: { wholesaler_id: wholesalerId },
-      }),
-    ]);
-
-    // Show order numbers instead of IDs.
-    const idsOf = (type) =>
-      movements
-        .filter((m) => m.reference_type === type && m.reference_id)
-        .map((m) => m.reference_id);
-
-    const [purchaseOrders, storeOrders] = await Promise.all([
-      prisma.purchaseOrder.findMany({
-        where: { wholesaler_id: wholesalerId, id: { in: idsOf("PURCHASE_ORDER") } },
-        select: { id: true, po_number: true },
-      }),
-      prisma.storeOrder.findMany({
-        where: { wholesaler_id: wholesalerId, id: { in: idsOf("STORE_ORDER") } },
-        select: { id: true, so_number: true },
-      }),
-    ]);
-
-    const poNumbers = new Map(purchaseOrders.map((po) => [po.id, po.po_number]));
-    const soNumbers = new Map(storeOrders.map((so) => [so.id, so.so_number]));
-
-    const referenceOf = (m) => {
-      if (m.reference_type === "PURCHASE_ORDER" && m.reference_id) {
-        return poNumbers.get(m.reference_id) || `PO #${m.reference_id}`;
-      }
-      if (m.reference_type === "STORE_ORDER" && m.reference_id) {
-        return soNumbers.get(m.reference_id) || `SO #${m.reference_id}`;
-      }
-      return "Manual";
-    };
-
-    return res.status(200).json({
-      success: true,
-      movements: movements.map((m) => ({
-        ...m,
-        product_name: m.product?.name || "Unknown Product",
-        movement_type: m.quantity_change >= 0 ? "IN" : "OUT",
-        quantity: Math.abs(m.quantity_change),
-        remaining_stock: m.new_stock,
-        reference_order: referenceOf(m),
-        unit_price: m.unit_price !== null ? Number(m.unit_price) : null,
-      })),
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / limit)),
-      },
-    });
-  } catch (error) {
-    console.error("Get stock movements error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch stock movements",
-    });
-  }
-};
-
 export const adjustStock = async (req, res) => {
   try {
     const wholesalerId = req.user.userId;
@@ -270,7 +187,7 @@ export const adjustStock = async (req, res) => {
       });
     }
 
-    // The stock the page showed when the adjustment was typed in.
+    // stock the page showed, to catch changes made meanwhile
     const expectedStock =
       expected_stock === undefined || expected_stock === null
         ? null
@@ -296,7 +213,7 @@ export const adjustStock = async (req, res) => {
 
     const product = await prisma.product.findFirst({
       where: { id: productId, wholesaler_id: wholesalerId },
-      select: { id: true, selling_price: true },
+      select: { id: true, purchase_price: true, selling_price: true },
     });
 
     if (!product) {
@@ -307,7 +224,7 @@ export const adjustStock = async (req, res) => {
     }
 
     const movement = await prisma.$transaction(async (tx) => {
-      // Deliveries change the same batches; wait for them to finish.
+      // wait for deliveries touching the same batches
       await lockProducts(tx, [productId]);
 
       const batches = await tx.inventoryBatch.findMany({
@@ -318,7 +235,7 @@ export const adjustStock = async (req, res) => {
       const previousStock = batches.reduce((sum, b) => sum + b.quantity, 0);
       const delta = targetStock - previousStock;
 
-      // A delivery or a receipt changed the stock after the page was loaded.
+      // stock changed since the page loaded
       if (expectedStock !== null && expectedStock !== previousStock) {
         throw createError(
           409,
@@ -333,7 +250,7 @@ export const adjustStock = async (req, res) => {
       const reasonText = String(reason).trim();
 
       if (delta < 0) {
-        // Oldest batches first; one movement per batch, at that batch's cost.
+        // oldest batch first (FIFO)
         await takeStockFIFO(tx, {
           wholesalerId,
           productId,
@@ -355,29 +272,14 @@ export const adjustStock = async (req, res) => {
         };
       }
 
-      // Stock added by hand is valued at its cost, not at the selling price:
-      // the price sent, else the last purchase price, else the cheapest vendor price.
+      // added stock is valued at cost: price sent, else purchase price
       let cost = costPrice;
 
-      if (cost === null) {
-        const lastReceived = batches.findLast((b) => b.purchase_order_id !== null);
-        if (lastReceived) cost = Number(lastReceived.unit_price);
+      if (cost === null && Number(product.purchase_price) > 0) {
+        cost = Number(product.purchase_price);
       }
 
-      if (cost === null) {
-        const vendorProduct = await tx.vendorProduct.findFirst({
-          where: {
-            product_id: productId,
-            is_active: true,
-            vendor: { wholesaler_id: wholesalerId, status: "Active" },
-          },
-          orderBy: [{ purchase_price: "asc" }, { vendor_id: "asc" }],
-          select: { purchase_price: true },
-        });
-        if (vendorProduct) cost = Number(vendorProduct.purchase_price);
-      }
-
-      // Nothing bought yet and no vendor: the selling price is all that is known.
+      // no purchase price yet, fall back to selling price
       if (cost === null) cost = Number(product.selling_price);
 
       const batch = await tx.inventoryBatch.create({

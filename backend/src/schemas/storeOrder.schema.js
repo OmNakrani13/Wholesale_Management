@@ -14,7 +14,7 @@ import {
 // Create and Update Store Order Schema
 // ========================================
 
-// Selling prices are not sent: they always come from the product master.
+// no prices here, they come from the product master
 export const storeOrderSchema = z.object({
 
   store_id: idField("Select a store"),

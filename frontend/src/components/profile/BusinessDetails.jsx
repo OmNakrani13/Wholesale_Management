@@ -23,6 +23,9 @@ const getDefaultValues = (business) => ({
 
 });
 
+// Keep fields registered after reset, React Compiler skips the re-render
+const RESET_OPTIONS = { keepFieldsRef: true };
+
 
 export default function BusinessDetails({ business, onSave }) {
 
@@ -57,7 +60,7 @@ export default function BusinessDetails({ business, onSave }) {
             phone: business?.phone || "",
             gst_number: business?.gst_number || "",
             address: business?.address || "",
-        });
+        }, RESET_OPTIONS);
     }, [
         business?.id,
         business?.business_name,
@@ -100,7 +103,7 @@ export default function BusinessDetails({ business, onSave }) {
 
             };
 
-            reset(getDefaultValues(updatedBusiness));
+            reset(getDefaultValues(updatedBusiness), RESET_OPTIONS);
 
             onSave?.(updatedBusiness);
 

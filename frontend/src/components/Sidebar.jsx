@@ -11,11 +11,13 @@ import {
     ShoppingCart,
     ChartNoAxesColumn,
     Receipt,
+    ArrowLeftRight,
     LogOut,
     X,
 } from "lucide-react";
 
 import { logout } from "../services/api";
+import { useAuth } from "../contexts/AuthContext";
 
 const navigation = [
     {
@@ -91,6 +93,11 @@ const navigation = [
                 path: "/purchase-invoice-reports",
                 icon: Receipt,
             },
+            {
+                name: "Stock Movements",
+                path: "/stock-movement-reports",
+                icon: ArrowLeftRight,
+            },
         ],
     },
 ];
@@ -98,24 +105,28 @@ const navigation = [
 export default function Sidebar({
     isOpen,
     onClose,
-    userName = "Rajesh Mehta",
-    businessName = "Apex Wholesale Traders",
 }) {
 
     const navigate = useNavigate();
 
-    // Ends the session on the server too, so the refresh token stops working.
+    const { user } = useAuth();
+
+    const businessName = user?.business_name || "";
+
+    const email = user?.email || "";
+
+    // Also revokes the refresh token on the server
     const handleLogout = async () => {
         await logout();
         navigate("/login", { replace: true });
     };
 
-    const initials = userName
-        .split(" ")
-        .map((name) => name[0])
+    const initials = businessName
+        .trim()
+        .split(/\s+/)
         .slice(0, 2)
-        .join("")
-        .toUpperCase();
+        .map((word) => word.charAt(0).toUpperCase())
+        .join("");
 
     return (
         <>
@@ -235,11 +246,11 @@ export default function Sidebar({
 
                         <div className="min-w-0">
                             <p className="truncate text-sm font-semibold text-gray-900">
-                                {userName}
+                                {businessName}
                             </p>
 
                             <p className="truncate text-xs text-gray-500">
-                                {businessName}
+                                {email}
                             </p>
                         </div>
 

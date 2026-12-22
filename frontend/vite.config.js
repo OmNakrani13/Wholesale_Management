@@ -6,7 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 // https://vite.dev/config/
 export default defineConfig({
   devtools: {
-    // Remove this `apply` property to enable devtools for build as well
+    // Devtools in dev only, drop apply to use it in build too
     apply: 'serve',
   },
   plugins: [

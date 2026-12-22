@@ -49,8 +49,7 @@ const COLUMNS = [
 
 // ========================================
 // Sales Invoice
-// Made each time products of a store order are delivered.
-// Download PDF opens the print window (choose "Save as PDF" there).
+// one per delivery, Download PDF uses the browser print window
 // ========================================
 
 export default function SalesInvoiceDetails() {
@@ -161,8 +160,7 @@ export default function SalesInvoiceDetails() {
 
     const { store, business, totals } = invoice;
 
-    // IGST is charged when the store is in another state; otherwise the
-    // supply is within our own state.
+    // place of supply is the store's state for IGST, else ours
     const placeOfSupply = gstStateName(
         invoice.is_inter_state ? store?.gst_number : business?.gst_number
     ) || "—";

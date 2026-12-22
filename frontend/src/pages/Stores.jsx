@@ -48,7 +48,7 @@ export default function Stores() {
 
 
     // ========================================
-    // Fetch Stores From Backend
+    // Fetch Stores
     // ========================================
 
     useEffect(() => {
@@ -214,8 +214,6 @@ export default function Stores() {
             );
 
 
-            // Update Existing Store
-
             if (exists) {
 
                 return previous.map((store) =>
@@ -233,8 +231,6 @@ export default function Stores() {
 
             }
 
-
-            // Add New Store
 
             return [
 

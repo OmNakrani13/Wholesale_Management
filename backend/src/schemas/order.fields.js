@@ -12,7 +12,7 @@ export const idField = (message) =>
     .max(2147483647, message);
 
 
-// "YYYY-MM-DD" and a real calendar date.
+// "YYYY-MM-DD" and a real date (no 2026-02-30)
 export const dateField = z.string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Select a valid date")
   .refine((value) => {
@@ -41,7 +41,6 @@ export const notesField = z.string()
   .transform((value) => value || "");
 
 
-// Adds an issue for every product chosen twice.
 export const checkDuplicateProducts = (items, ctx) => {
   const seen = new Set();
 

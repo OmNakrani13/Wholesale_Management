@@ -35,7 +35,9 @@ const COLUMNS = [
     { label: "S.No", align: "center" },
     { label: "Received Product" },
     { label: "Received Quantity", align: "right" },
+    { label: "Defective", align: "right" },
     { label: "Purchase Price", align: "right" },
+    { label: "Discount", align: "right" },
     { label: "Tax", align: "right" },
     { label: "Amount", align: "right" },
 ];
@@ -43,8 +45,7 @@ const COLUMNS = [
 
 // ========================================
 // Purchase Invoice
-// Made each time products of a purchase order are received.
-// Download PDF opens the print window (choose "Save as PDF" there).
+// one per PO receipt, Download PDF uses the browser print window
 // ========================================
 
 export default function PurchaseInvoiceDetails() {
@@ -268,7 +269,9 @@ export default function PurchaseInvoiceDetails() {
                         index + 1,
                         item.product?.name,
                         formatNumber(item.quantity),
+                        Number(item.damaged_qty) > 0 ? formatNumber(item.damaged_qty) : "—",
                         formatCurrency(item.unit_price),
+                        Number(item.discount_percent) > 0 ? `${Number(item.discount_percent)}%` : "—",
                         `${Number(item.gst_rate)}%`,
                         formatCurrency(item.line_total),
                     ])}
@@ -278,7 +281,9 @@ export default function PurchaseInvoiceDetails() {
                 <InvoiceSummary
                     rows={[
                         { label: "Subtotal", value: formatCurrency(totals.subtotal) },
-                        { label: "Discount", value: minusCurrency(totals.discount) },
+                        ...(Number(totals.discount) > 0
+                            ? [{ label: "Discount", value: minusCurrency(totals.discount) }]
+                            : []),
                         { label: "Taxable Amount", value: formatCurrency(totals.taxable_amount) },
                         ...taxRows(totals, invoice.is_inter_state),
                         { label: "Grand Total", value: formatCurrency(totals.grand_total), grand: true },

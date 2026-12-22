@@ -5,8 +5,7 @@ import { Prisma } from "../generated/prisma/client.ts";
 // Transaction Options
 // ========================================
 
-// Receiving and delivering run many queries in one transaction;
-// on a remote database that takes longer than Prisma's 5 second default.
+// receive/deliver run many queries, Prisma's 5s default is too short
 export const TRANSACTION_OPTIONS = {
   maxWait: 10000,
   timeout: 30000,
@@ -17,8 +16,7 @@ export const TRANSACTION_OPTIONS = {
 // Row Locks
 // ========================================
 
-// Lock the products whose stock is about to change, so two requests
-// cannot take the same batch quantity at the same time.
+// lock products first so two requests can't take the same batch qty
 export const lockProducts = async (tx, productIds) => {
   const ids = [...new Set(productIds)].sort((a, b) => a - b);
 
@@ -38,17 +36,18 @@ export const lockStoreOrder = (tx, id) =>
 // Current Stock
 // ========================================
 
-// Stock of each product = the quantity left in its batches.
+// stock = batches with quantity left
+// no productIds -> every product that has stock
 export const getStockByProduct = async (db, wholesalerId, productIds) => {
-  const stock = new Map(productIds.map((id) => [id, 0]));
+  const stock = new Map((productIds || []).map((id) => [id, 0]));
 
-  if (productIds.length === 0) return stock;
+  if (productIds?.length === 0) return stock;
 
   const rows = await db.inventoryBatch.groupBy({
     by: ["product_id"],
     where: {
       wholesaler_id: wholesalerId,
-      product_id: { in: productIds },
+      ...(productIds && { product_id: { in: productIds } }),
       quantity: { gt: 0 },
     },
     _sum: { quantity: true },
@@ -64,9 +63,8 @@ export const getStockByProduct = async (db, wholesalerId, productIds) => {
 // Take Stock Out (FIFO)
 // ========================================
 
-// Takes the quantity from the oldest batches first and records one
-// movement per batch used (SALE, or ADJUSTMENT for a manual decrease),
-// at that batch's cost. Returns the product's new stock.
+// oldest batch first, one movement per batch at that batch's cost
+// returns the new stock
 export const takeStockFIFO = async (
   tx,
   { wholesalerId, productId, quantity, previousStock, reason, referenceType, referenceId, type = "SALE" }

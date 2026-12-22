@@ -80,7 +80,7 @@ export default function CreateStoreOrder() {
 
     const [ourGstNumber, setOurGstNumber] = useState("");
 
-    // The order being edited.
+    // only set in edit mode
     const [order, setOrder] = useState(null);
 
     const [loading, setLoading] = useState(true);
@@ -144,7 +144,7 @@ export default function CreateStoreOrder() {
 
 
     // ========================================
-    // Load Stores, Products, our GSTIN (and the order)
+    // Load Stores, Products, GSTIN and Order
     // ========================================
 
     useEffect(() => {
@@ -199,7 +199,7 @@ export default function CreateStoreOrder() {
 
                 setStores(storeResult.stores);
 
-                // Active products, plus products already on the order being edited.
+                // active products + ones already on the order being edited
                 setProducts(
 
                     inventoryResult.inventory.filter(
@@ -212,7 +212,7 @@ export default function CreateStoreOrder() {
 
                 setOurGstNumber(profileResult?.user?.gst_number || "");
 
-                // Opened with ?store=: start with that store's delivery address.
+                // ?store= in the URL prefills that store's delivery address
                 const preset = storeResult.stores.find(
                     (store) => String(store.id) === getValues("store_id")
                 );
@@ -275,8 +275,8 @@ export default function CreateStoreOrder() {
 
 
     // ========================================
-    // Prices: products already on the order keep their price,
-    // a newly added product takes the product-master price.
+    // Prices
+    // saved items keep their price, new ones use the product price
     // ========================================
 
     const priceOf = (productId) => {

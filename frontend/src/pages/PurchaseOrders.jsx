@@ -44,7 +44,7 @@ const INPUT_CLASS =
 
 
 // ========================================
-// Helper: Format Date
+// Helper: Date Key (IST)
 // ========================================
 
 const getDateKey = (value) => {
@@ -123,7 +123,7 @@ export default function PurchaseOrders({
     const [serverError, setServerError] =
         useState("");
 
-    // Shown after creating a purchase order.
+    // set after creating a purchase order
     const [successMessage, setSuccessMessage] =
         useState(location.state?.successMessage || "");
 

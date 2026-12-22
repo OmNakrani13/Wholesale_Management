@@ -1,18 +1,17 @@
 // ========================================
 // Report Dates (India time)
 // ========================================
-// Every date in the app is shown in India time (see formatDate), so report
-// days start and end at midnight India time too.
+// Dates show in India time, so report days run midnight to midnight IST
 
 export const INDIA_TZ_OFFSET = -330;
 
 const isoDay = (date) => date.toISOString().slice(0, 10);
 
-// Today in India: "2026-12-21".
+// Today in India, "2026-12-21"
 export const todayInIndia = () =>
     new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 
-// The India day of a saved date-time: "2026-12-21".
+// India date of a saved date-time, "2026-12-21"
 export const toIndiaDate = (date) =>
     date
         ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(date))
@@ -34,7 +33,7 @@ export const DATE_RANGES = [
     "This Year",
 ];
 
-// [from, to] of a named range, as "YYYY-MM-DD" days. A week starts on Monday.
+// [from, to] days for a named range, weeks start on Monday
 export const getDateRange = (name) => {
     const today = todayInIndia();
     const date = new Date(`${today}T00:00:00Z`);
@@ -60,7 +59,7 @@ export const getDateRange = (name) => {
     }
 };
 
-// Days -> the date-times the API filters on (start and end of the India day).
+// Days to API date-times, start and end of the India day
 export const toRangeParams = (from, to) => ({
     from: from ? `${from}T00:00:00.000+05:30` : "",
     to: to ? `${to}T23:59:59.999+05:30` : "",
@@ -74,7 +73,7 @@ export const toRangeParams = (from, to) => ({
 export const formatNumber = (value) =>
     Number(value || 0).toLocaleString("en-IN");
 
-// Short rupee label for chart axes: ₹12.5 L, ₹40K, ₹900.
+// Short label for chart axes: ₹12.5 L, ₹40K, ₹900
 export const shortCurrency = (amount) => {
     const value = Number(amount) || 0;
 
@@ -127,7 +126,7 @@ const toWords = (n) => {
     return parts.join(" ");
 };
 
-// 49982.94 -> "Indian Rupees Forty-Nine Thousand Nine Hundred Eighty-Two and Ninety-Four Paise Only"
+// 49982.94 -> "Indian Rupees Forty-Nine Thousand ... Paise Only"
 export const amountInWords = (amount) => {
     const paiseTotal = Math.round((Number(amount) || 0) * 100);
     const rupees = Math.floor(paiseTotal / 100);

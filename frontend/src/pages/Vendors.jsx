@@ -223,7 +223,7 @@ export default function Vendors() {
 
 
     // ========================================
-    // Handle Backend Saved Vendor
+    // Handle Saved Vendor
     // ========================================
 
     const handleSave = (savedVendor) => {
@@ -258,10 +258,7 @@ export default function Vendors() {
 
             return [
 
-                {
-                    total_products: 0,
-                    ...savedVendor,
-                },
+                savedVendor,
 
                 ...previous,
 

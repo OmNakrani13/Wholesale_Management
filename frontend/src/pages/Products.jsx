@@ -6,10 +6,10 @@ import ProductModal from "../components/products/ProductModal";
 import Pagination from "../components/Pagination";
 
 import { useAuth } from "../contexts/AuthContext";
+import { apiFetch } from "../services/api";
+import { getAllProducts } from "../services/product.service";
 
 const PAGE_SIZE = 15;
-
-const API_URL = import.meta.env.VITE_API_URL;
 
 
 // ========================================
@@ -18,7 +18,7 @@ const API_URL = import.meta.env.VITE_API_URL;
 
 export default function Products() {
 
-    const { accessToken } = useAuth();
+    const { loading: authLoading } = useAuth();
 
     const [products, setProducts] = useState([]);
 
@@ -34,17 +34,12 @@ export default function Products() {
 
 
     // ========================================
-    // Fetch Products From Backend
+    // Fetch Products
     // ========================================
 
     useEffect(() => {
 
-        if (!accessToken) {
-            setProducts([]);
-            setLoading(false);
-            setServerError("Authentication required.");
-            return;
-        }
+        if (authLoading) return;
 
         const controller = new AbortController();
 
@@ -55,32 +50,13 @@ export default function Products() {
 
             try {
 
-                const response = await fetch(
-                    `${API_URL}/products`,
-                    {
-                        method: "GET",
-
-                        headers: {
-                            Authorization: `Bearer ${accessToken}`,
-                        },
-
-                        credentials: "include",
-
-                        signal: controller.signal,
-                    }
+                // all products, not just the first 20
+                const productList = await getAllProducts(
+                    controller.signal
                 );
 
-                const result = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(
-                        result.message ||
-                        "Failed to fetch products."
-                    );
-                }
-
                 if (!controller.signal.aborted) {
-                    setProducts(result.products);
+                    setProducts(productList);
                 }
 
             } catch (error) {
@@ -106,7 +82,7 @@ export default function Products() {
 
         return () => controller.abort();
 
-    }, [accessToken]);
+    }, [authLoading]);
 
 
     // ========================================
@@ -150,7 +126,7 @@ export default function Products() {
 
 
     // ========================================
-    // Save Product Returned From Backend
+    // Handle Saved Product
     // ========================================
 
     const handleSave = (savedProduct) => {
@@ -162,8 +138,6 @@ export default function Products() {
                     product.id === savedProduct.id
             );
 
-            // Update existing product
-
             if (exists) {
 
                 return previous.map((product) =>
@@ -173,8 +147,6 @@ export default function Products() {
                 );
 
             }
-
-            // Add newly created product
 
             return [
                 savedProduct,
@@ -199,21 +171,14 @@ export default function Products() {
 
     const handleToggleStatus = async (id, status) => {
 
-        if (!accessToken) {
-            throw new Error("Authentication required.");
-        }
-
-        const response = await fetch(
-            `${API_URL}/products/${id}/status`,
+        const response = await apiFetch(
+            `/products/${id}/status`,
             {
                 method: "PATCH",
 
                 headers: {
                     "Content-Type": "application/json",
-                    Authorization: `Bearer ${accessToken}`,
                 },
-
-                credentials: "include",
 
                 body: JSON.stringify({
                     status,
@@ -231,8 +196,6 @@ export default function Products() {
             );
 
         }
-
-        // Update frontend state with backend response
 
         setProducts((previous) =>
             previous.map((product) =>
@@ -265,7 +228,7 @@ export default function Products() {
                 <button
                     type="button"
                     onClick={() => openModal("add")}
-                    disabled={loading || !accessToken}
+                    disabled={loading}
                     className="flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     <Plus size={18} />
@@ -382,7 +345,6 @@ export default function Products() {
                     onClose={closeModal}
                     onSave={handleSave}
                     onToggleStatus={handleToggleStatus}
-                    accessToken={accessToken}
                 />
 
             )}

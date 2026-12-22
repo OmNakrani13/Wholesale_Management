@@ -15,7 +15,7 @@ import { getProfile } from "../services/profile.service";
 
 export default function Profile() {
 
-    const { loading: authLoading } = useAuth();
+    const { loading: authLoading, setUser: setAuthUser } = useAuth();
 
 
     // ========================================
@@ -118,6 +118,14 @@ export default function Profile() {
         }));
 
         setUser((previous) => ({
+
+            ...previous,
+            ...updatedBusiness,
+
+        }));
+
+        // sidebar shows the business name too
+        setAuthUser((previous) => ({
 
             ...previous,
             ...updatedBusiness,

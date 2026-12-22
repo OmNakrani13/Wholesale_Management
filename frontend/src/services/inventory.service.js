@@ -69,21 +69,32 @@ export const getInventory = (signal) =>
 
 
 // ========================================
-// Get Stock Movement History
+// Stock Movement Report
 // ========================================
 
-export const getStockMovements = (
-    page = 1,
-    limit = 10,
+export const getStockMovementReport = (
+    { from, to, product_id, type },
     signal
-) =>
-    request(
-        `/inventory/movements?page=${page}&limit=${limit}`,
+) => {
+
+    const params = new URLSearchParams();
+
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    if (product_id) params.set("product_id", product_id);
+    if (type) params.set("type", type);
+
+    const query = params.toString();
+
+    return request(
+        `/inventory/movements/report${query ? `?${query}` : ""}`,
         {
             method: "GET",
             signal,
         }
     );
+
+};
 
 
 // ========================================

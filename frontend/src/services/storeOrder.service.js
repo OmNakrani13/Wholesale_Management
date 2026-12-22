@@ -73,7 +73,7 @@ export const updateStoreOrder = (id, data) =>
 
 
 // ========================================
-// What Delivering Would Do Now
+// Get Delivery Plan
 // ========================================
 
 export const getDeliveryPlan = (id, signal) =>
@@ -93,7 +93,7 @@ export const deliverStoreOrder = (id) =>
 
 
 // ========================================
-// Cancel Store Order (or its remaining quantities)
+// Cancel Store Order
 // ========================================
 
 export const cancelStoreOrder = (id) =>

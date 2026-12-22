@@ -21,10 +21,10 @@ import { createSalesInvoice } from "../utils/invoices.js";
 // Constants
 // ========================================
 
-// A store order still needs products while it is Pending or Partially Delivered.
+// orders still waiting for delivery
 const OPEN_STATUSES = ["Pending", "Partially_Delivered"];
 
-// A purchase order can still bring stock while it is Pending or Partially Received.
+// POs that can still bring stock
 const OPEN_PO_STATUSES = ["Pending", "Partially_Received"];
 
 const STATUS_LABELS = {
@@ -63,9 +63,6 @@ const ORDER_INCLUDE = {
     select: { id: true, invoice_number: true, invoice_date: true },
   },
 };
-
-// Shortage purchase orders are expected a week after they are raised.
-const SHORTAGE_LEAD_DAYS = 7;
 
 
 // ========================================
@@ -121,7 +118,7 @@ const remainingQty = (item) =>
 const sumBy = (list, pick) =>
   list.reduce((total, entry) => total + pick(entry), 0);
 
-// Pending -> Partially Delivered -> Delivered; cancelling the rest closes the order.
+// Pending -> Partially Delivered -> Delivered
 const getOrderStatus = (items) => {
   const delivered = sumBy(items, (i) => i.delivered_qty);
   const open = sumBy(items, remainingQty);
@@ -154,8 +151,7 @@ const getWholesalerGst = async (db, wholesalerId) => {
 // Order Lines from the Product Master
 // ========================================
 
-// Selling price, GST rate and MRP come from the product master.
-// When an order is edited, products already on it keep their price.
+// prices come from the product master, existing lines keep their price
 const buildLines = async (db, wholesalerId, items, existingItems = []) => {
   const products = await db.product.findMany({
     where: {
@@ -234,27 +230,24 @@ const findStore = async (db, wholesalerId, storeId) => {
 // Order Details Response
 // ========================================
 
+// one round trip, stock and vendor names are read for the whole business
 const loadOrderDetails = async (wholesalerId, id) => {
-  const order = await prisma.storeOrder.findFirst({
-    where: { id, wholesaler_id: wholesalerId },
-    include: ORDER_INCLUDE,
-  });
+  const [order, stock, ourGst, vendors] = await Promise.all([
+    prisma.storeOrder.findFirst({
+      where: { id, wholesaler_id: wholesalerId },
+      include: ORDER_INCLUDE,
+    }),
+    getStockByProduct(prisma, wholesalerId),
+    getWholesalerGst(prisma, wholesalerId),
+    prisma.vendor.findMany({
+      where: { wholesaler_id: wholesalerId },
+      select: { id: true, vendor_name: true },
+    }),
+  ]);
 
   if (!order) {
     throw createError(404, "Store order not found");
   }
-
-  const [stock, ourGst, vendors] = await Promise.all([
-    getStockByProduct(prisma, wholesalerId, order.items.map((i) => i.product_id)),
-    getWholesalerGst(prisma, wholesalerId),
-    prisma.vendor.findMany({
-      where: {
-        wholesaler_id: wholesalerId,
-        id: { in: order.purchase_orders.map((po) => po.vendor_id) },
-      },
-      select: { id: true, vendor_name: true },
-    }),
-  ]);
 
   const vendorNames = new Map(vendors.map((v) => [v.id, v.vendor_name]));
 
@@ -300,27 +293,12 @@ const loadOrderDetails = async (wholesalerId, id) => {
 // Delivery Plan
 // ========================================
 
-/**
- * What delivering the order would do now, line by line:
- *   deliver = min(remaining, stock)
- *   short   = remaining - deliver
- *   order   = the part of the shortage that open store orders still need
- *             after stock and open purchase orders (min stock is left to Purchase Planning),
- *             bought from the cheapest active vendor that supplies the product
- */
+// deliver = min(remaining, stock), the shortage goes to Purchase Planning
 const buildDeliveryPlan = async (db, wholesalerId, order) => {
   const openItems = order.items.filter((item) => remainingQty(item) > 0);
   const productIds = [...new Set(openItems.map((item) => item.product_id))];
 
   const stock = await getStockByProduct(db, wholesalerId, productIds);
-
-  const neededItems = await db.storeOrderItem.findMany({
-    where: {
-      product_id: { in: productIds },
-      store_order: { wholesaler_id: wholesalerId, status: { in: OPEN_STATUSES } },
-    },
-    select: { product_id: true, quantity: true, delivered_qty: true, cancelled_qty: true },
-  });
 
   const incomingItems = await db.purchaseOrderItem.findMany({
     where: {
@@ -335,74 +313,30 @@ const buildDeliveryPlan = async (db, wholesalerId, order) => {
     },
   });
 
-  const offers = await db.vendorProduct.findMany({
-    where: {
-      product_id: { in: productIds },
-      is_active: true,
-      vendor: { wholesaler_id: wholesalerId, status: "Active" },
-    },
-    orderBy: [{ purchase_price: "asc" }, { vendor_id: "asc" }],
-    select: {
-      product_id: true,
-      purchase_price: true,
-      vendor: { select: { id: true, vendor_name: true, gst_number: true } },
-    },
-  });
-
-  const needed = new Map();
-  neededItems.forEach((item) => {
-    needed.set(item.product_id, (needed.get(item.product_id) || 0) + remainingQty(item));
-  });
-
-  const onOrder = new Map();
+  // open POs already bringing each product
   const incomingOrders = new Map();
   incomingItems.forEach((item) => {
-    const left = item.ordered_qty - item.received_qty;
-    if (left <= 0) return;
-
-    onOrder.set(item.product_id, (onOrder.get(item.product_id) || 0) + left);
+    if (item.ordered_qty - item.received_qty <= 0) return;
 
     const list = incomingOrders.get(item.product_id) || [];
     if (!list.some((po) => po.id === item.purchase_order.id)) list.push(item.purchase_order);
     incomingOrders.set(item.product_id, list);
   });
 
-  const cheapest = new Map();
-  offers.forEach((offer) => {
-    if (!cheapest.has(offer.product_id)) cheapest.set(offer.product_id, offer);
-  });
-
-  const budget = new Map(
-    productIds.map((id) => [
-      id,
-      Math.max(0, (needed.get(id) || 0) - (stock.get(id) || 0) - (onOrder.get(id) || 0)),
-    ])
-  );
-
   const lines = openItems.map((item) => {
     const remaining = remainingQty(item);
     const available = stock.get(item.product_id) || 0;
     const deliver = Math.min(remaining, available);
-    const short = remaining - deliver;
-    const wanted = Math.min(short, budget.get(item.product_id) || 0);
-    const offer = wanted > 0 ? cheapest.get(item.product_id) : null;
-
-    budget.set(item.product_id, (budget.get(item.product_id) || 0) - wanted);
 
     return {
       item,
-      offer,
       item_id: item.id,
       product_id: item.product_id,
       product_name: item.product.name,
       remaining_qty: remaining,
       available_qty: available,
       deliver_qty: deliver,
-      short_qty: short,
-      order_qty: offer ? wanted : 0,
-      vendor: offer ? { id: offer.vendor.id, vendor_name: offer.vendor.vendor_name } : null,
-      no_vendor: wanted > 0 && !offer,
-      on_order: short > 0 && wanted === 0,
+      short_qty: remaining - deliver,
       purchase_orders: incomingOrders.get(item.product_id) || [],
     };
   });
@@ -412,19 +346,17 @@ const buildDeliveryPlan = async (db, wholesalerId, order) => {
     remaining_qty: sumBy(lines, (l) => l.remaining_qty),
     deliver_qty: sumBy(lines, (l) => l.deliver_qty),
     short_qty: sumBy(lines, (l) => l.short_qty),
-    order_qty: sumBy(lines, (l) => l.order_qty),
     deliver_amount: roundMoney(
       sumBy(lines, (l) => lineAmount({ ...toLine(l.item), quantity: l.deliver_qty }))
     ),
-    vendor_count: new Set(lines.filter((l) => l.order_qty > 0).map((l) => l.vendor.id)).size,
     full: lines.every((l) => l.short_qty === 0),
   };
 };
 
-// The plan without the internal rows.
+// plan without the internal item rows
 const publicPlan = (plan) => ({
   ...plan,
-  lines: plan.lines.map(({ item, offer, ...line }) => line),
+  lines: plan.lines.map(({ item, ...line }) => line),
 });
 
 
@@ -485,7 +417,7 @@ export const getStoreOrderById = async (req, res) => {
 // Create Store Order
 // ========================================
 
-// Saving an order does not touch stock; stock goes down only on delivery.
+// stock only goes down on delivery
 export const createStoreOrder = async (req, res) => {
   try {
     const wholesalerId = req.user.userId;
@@ -630,10 +562,7 @@ export const getDeliveryPlan = async (req, res) => {
 // Deliver Store Order
 // ========================================
 
-/**
- * Hands over everything in stock now (oldest batches first) and orders
- * the shortage from vendors: one purchase order per vendor.
- */
+// delivers what is in stock now (FIFO), the rest stays pending
 export const deliverStoreOrder = async (req, res) => {
   try {
     const wholesalerId = req.user.userId;
@@ -662,18 +591,13 @@ export const deliverStoreOrder = async (req, res) => {
 
       const plan = await buildDeliveryPlan(tx, wholesalerId, order);
 
-      if (plan.deliver_qty === 0 && plan.order_qty === 0) {
-        const missing = plan.lines.filter((l) => l.no_vendor).map((l) => l.product_name);
-
+      if (plan.deliver_qty === 0) {
         throw createError(
           409,
-          missing.length
-            ? `No vendor supplies ${missing.join(", ")}. Add it to a vendor first, then deliver again.`
-            : "Nothing can be delivered yet: no remaining product is in stock, and the shortage is already on order."
+          "Nothing can be delivered yet: none of the remaining products are in stock."
         );
       }
 
-      // 1. Deliver what is in stock.
       for (const line of plan.lines) {
         if (line.deliver_qty === 0) continue;
 
@@ -699,97 +623,39 @@ export const deliverStoreOrder = async (req, res) => {
       const today = new Date();
       const status = getOrderStatus(order.items);
 
-      // 2. A sales invoice for what was delivered.
-      let salesInvoice = null;
+      const salesInvoice = await createSalesInvoice(tx, {
+        wholesalerId,
+        order,
+        lines: plan.lines
+          .filter((line) => line.deliver_qty > 0)
+          .map((line) => ({
+            product_id: line.product_id,
+            quantity: line.deliver_qty,
+            unit_price: line.item.unit_price,
+            discount_percent: line.item.discount_percent,
+            gst_rate: line.item.gst_rate,
+            mrp: line.item.mrp,
+          })),
+        interState: isInterState(ourGst, order.store.gst_number),
+        last: status === "Delivered",
+        date: today,
+      });
 
-      if (plan.deliver_qty > 0) {
-        salesInvoice = await createSalesInvoice(tx, {
-          wholesalerId,
-          order,
-          lines: plan.lines
-            .filter((line) => line.deliver_qty > 0)
-            .map((line) => ({
-              product_id: line.product_id,
-              quantity: line.deliver_qty,
-              unit_price: line.item.unit_price,
-              discount_percent: line.item.discount_percent,
-              gst_rate: line.item.gst_rate,
-              mrp: line.item.mrp,
-            })),
-          interState: isInterState(ourGst, order.store.gst_number),
-          last: status === "Delivered",
-          date: today,
-        });
-      }
-
-      // 3. Order the shortage: one purchase order per vendor.
-      const byVendor = new Map();
-      plan.lines
-        .filter((line) => line.order_qty > 0)
-        .forEach((line) => {
-          const group = byVendor.get(line.offer.vendor.id) || [];
-          group.push(line);
-          byVendor.set(line.offer.vendor.id, group);
-        });
-
-      const expected = new Date(today.getTime() + SHORTAGE_LEAD_DAYS * 24 * 60 * 60 * 1000);
-      const numberBase = Date.now();
-      const purchaseOrders = [];
-
-      for (const group of byVendor.values()) {
-        const vendor = group[0].offer.vendor;
-
-        const poLines = group.map((line) => ({
-          product_id: line.product_id,
-          ordered_qty: line.order_qty,
-          unit_price: Number(line.offer.purchase_price),
-          gst_rate: Number(line.item.product.gst_rate),
-        }));
-
-        const totals = calculateOrderTotals(
-          poLines.map((l) => ({ ...l, quantity: l.ordered_qty })),
-          0,
-          isInterState(ourGst, vendor.gst_number)
-        );
-
-        const po = await tx.purchaseOrder.create({
-          data: {
-            wholesaler_id: wholesalerId,
-            vendor_id: vendor.id,
-            po_number: `PO-${numberBase + purchaseOrders.length}`,
-            order_date: today,
-            expected_date: expected,
-            notes: `Shortage for store order ${order.so_number}`,
-            total_amount: totals.grand_total,
-            store_order_id: order.id,
-            items: { create: poLines },
-          },
-          select: { id: true, po_number: true },
-        });
-
-        purchaseOrders.push({ ...po, vendor_name: vendor.vendor_name });
-      }
-
-      // 4. New status.
       await tx.storeOrder.update({
         where: { id: order.id },
-        data: {
-          status,
-          ...(plan.deliver_qty > 0 ? { delivered_at: today } : {}),
-        },
+        data: { status, delivered_at: today },
       });
 
       return {
         delivered_qty: plan.deliver_qty,
         sales_invoice: salesInvoice,
-        purchase_orders: purchaseOrders,
         delivered_products: plan.lines
           .filter((line) => line.deliver_qty > 0)
           .map((line) => line.item.product),
       };
     }, TRANSACTION_OPTIONS);
 
-    // Products that fell below their min stock.
+    // products that fell below min stock
     const stock = await getStockByProduct(
       prisma,
       wholesalerId,
@@ -810,7 +676,6 @@ export const deliverStoreOrder = async (req, res) => {
       message: "Store order delivered",
       delivered_qty: result.delivered_qty,
       sales_invoice: result.sales_invoice,
-      purchase_orders: result.purchase_orders,
       low_stock: lowStock,
       store_order: await loadOrderDetails(wholesalerId, id),
     });
@@ -824,8 +689,7 @@ export const deliverStoreOrder = async (req, res) => {
 // Cancel Store Order
 // ========================================
 
-// Cancels whatever has not been delivered yet: the whole order when nothing
-// was delivered (Cancelled), otherwise the rest (Partially Closed).
+// nothing delivered -> Cancelled, else the rest -> Partially Closed
 export const cancelStoreOrder = async (req, res) => {
   try {
     const wholesalerId = req.user.userId;

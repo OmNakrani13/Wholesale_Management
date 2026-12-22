@@ -16,6 +16,8 @@ import storeOrderRoutes from "./routes/storeOrder.routes.js";
 import invoiceRoutes from "./routes/invoice.routes.js";
 import dashboardRoutes from "./routes/dashboard.routes.js";
 import purchasePlanningRoutes from "./routes/purchasePlanning.routes.js";
+import { warmUpDatabase } from "./config/prisma.js";
+import { requestLogger, logError } from "./middleware/logger.middleware.js";
 
 const app = express();
 
@@ -31,10 +33,13 @@ app.use(
     origin: process.env.FRONTEND_URL || "http://localhost:5173",
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     allowedHeaders: ["Content-Type", "Authorization"],
-    // Lets the browser send and store the refresh-token cookie.
+    // needed for the refresh token cookie
     credentials: true,
   })
 );
+
+// logs each API call: method, url, status, time
+app.use(requestLogger);
 
 app.use(express.json({ limit: "100kb" }));
 
@@ -73,7 +78,10 @@ app.use((req, res) => {
 
 
 app.use((err, req, res, next) => {
-  console.error(err.name);
+  // bad JSON body (400) already shows in the request log
+  if (err.status !== 400) {
+    logError(`${req.method} ${req.originalUrl} failed`, err);
+  }
 
   res.status(err.status === 400 ? 400 : 500).json({
     success: false,
@@ -88,4 +96,8 @@ const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
+
+  warmUpDatabase().catch((error) => {
+    logError("Database warm-up failed", error);
+  });
 });

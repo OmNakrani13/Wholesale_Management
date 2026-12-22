@@ -2,7 +2,6 @@ import prisma from "../config/prisma.js";
 
 import { roundMoney } from "../utils/orderTotals.js";
 import { invoiceTotals } from "../utils/invoices.js";
-import { getStockByProduct } from "../utils/stock.js";
 import {
   MONTHS,
   formatStatus,
@@ -49,7 +48,7 @@ export const getDashboard = async (req, res) => {
     const wholesalerId = req.user.userId;
     const offset = getTimezoneOffset(req.query.tz);
 
-    // Dates moved to the user's time zone, so their UTC parts are local parts.
+    // shift to the user's time zone, then read UTC parts as local
     const toLocal = (date) => new Date(date.getTime() - offset * 60 * 1000);
 
     const today = toLocal(new Date());
@@ -57,26 +56,38 @@ export const getDashboard = async (req, res) => {
     const month = today.getUTCMonth();
     const yearStart = new Date(Date.UTC(year, 0, 1) + offset * 60 * 1000);
 
+    // one round trip, stays under 10 pool connections for the sales call
     const [
-      totalProducts,
-      totalVendors,
+      products,
+      vendors,
       totalStores,
-      batches,
       pendingPurchaseOrders,
       pendingStoreOrders,
       salesInvoices,
       purchaseInvoices,
       recentPurchaseOrders,
       recentStoreOrders,
-      activeProducts,
     ] = await Promise.all([
-      prisma.product.count({ where: { wholesaler_id: wholesalerId } }),
-      prisma.vendor.count({ where: { wholesaler_id: wholesalerId } }),
-      prisma.store.count({ where: { wholesaler_id: wholesalerId } }),
-      prisma.inventoryBatch.findMany({
-        where: { wholesaler_id: wholesalerId, quantity: { gt: 0 } },
-        select: { quantity: true, unit_price: true },
+      prisma.product.findMany({
+        where: { wholesaler_id: wholesalerId },
+        select: {
+          id: true,
+          sku: true,
+          name: true,
+          min_stock: true,
+          status: true,
+          // batches with stock, same query
+          inventory_batches: {
+            where: { quantity: { gt: 0 } },
+            select: { quantity: true, unit_price: true },
+          },
+        },
       }),
+      prisma.vendor.findMany({
+        where: { wholesaler_id: wholesalerId },
+        select: { id: true, vendor_name: true },
+      }),
+      prisma.store.count({ where: { wholesaler_id: wholesalerId } }),
       prisma.purchaseOrder.count({ where: { wholesaler_id: wholesalerId, status: "Pending" } }),
       prisma.storeOrder.count({ where: { wholesaler_id: wholesalerId, status: "Pending" } }),
       prisma.salesInvoice.findMany({
@@ -105,26 +116,25 @@ export const getDashboard = async (req, res) => {
           store: { select: { store_name: true } },
         },
       }),
-      prisma.product.findMany({
-        where: { wholesaler_id: wholesalerId, status: "Active" },
-        select: { id: true, sku: true, name: true, min_stock: true },
-      }),
-    ]);
-
-    const [vendors, stock] = await Promise.all([
-      prisma.vendor.findMany({
-        where: {
-          wholesaler_id: wholesalerId,
-          id: { in: recentPurchaseOrders.map((po) => po.vendor_id) },
-        },
-        select: { id: true, vendor_name: true },
-      }),
-      getStockByProduct(prisma, wholesalerId, activeProducts.map((p) => p.id)),
     ]);
 
     const vendorNames = new Map(vendors.map((v) => [v.id, v.vendor_name]));
 
-    // ---------- Sales and purchases of each month of this year
+    // stock = batches with quantity left
+    const batches = products.flatMap((product) => product.inventory_batches);
+
+    const stock = new Map(
+      products.map((product) => [
+        product.id,
+        product.inventory_batches.reduce((total, batch) => total + batch.quantity, 0),
+      ])
+    );
+
+    const activeProducts = products
+      .filter((product) => product.status === "Active")
+      .map(({ status, inventory_batches, ...product }) => product);
+
+    // ---------- Monthly sales and purchases
 
     const byMonth = (invoices) => {
       const totals = Array(12).fill(0);
@@ -150,7 +160,7 @@ export const getDashboard = async (req, res) => {
       return { month: label, sales: sales[index], purchases: purchases[index] };
     });
 
-    // ---------- Products out of stock or below their min stock
+    // ---------- Low stock
 
     const lowStock = activeProducts
       .map((product) => ({ ...product, stock: stock.get(product.id) || 0 }))
@@ -165,8 +175,8 @@ export const getDashboard = async (req, res) => {
       success: true,
       dashboard: {
         stats: {
-          total_products: totalProducts,
-          total_vendors: totalVendors,
+          total_products: products.length,
+          total_vendors: vendors.length,
           total_stores: totalStores,
           inventory_value: roundMoney(
             batches.reduce((total, b) => total + b.quantity * Number(b.unit_price), 0)

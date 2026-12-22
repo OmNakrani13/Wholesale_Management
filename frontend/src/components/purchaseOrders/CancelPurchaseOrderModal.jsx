@@ -255,7 +255,7 @@ export default function CancelPurchaseOrderModal({
             </div>
 
 
-            {/* Existing Common Footer */}
+            {/* Modal Footer */}
 
             <Footer>
 

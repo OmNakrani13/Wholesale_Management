@@ -26,8 +26,7 @@ const COLUMNS = [
 const RIGHT_ALIGNED = [1, 2, 3, 4, 5];
 
 
-// Product lines of a store order. The selling price comes from the
-// product master and cannot be changed; a discount % can be given per line.
+// Selling price is locked to the product, only discount % is editable
 export default function StoreOrderItems({
 
     fields,

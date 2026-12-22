@@ -24,6 +24,7 @@ import { formatCurrency } from "../utils/format";
 
 import {
     ORDER_STATUS_CLASSES,
+    calculateStoreOrderSummary,
     formatDate,
 } from "../utils/storeOrder.utils";
 
@@ -35,16 +36,33 @@ const OPEN_STATUSES = ["Pending", "Partially Received"];
 const COLUMNS = [
 
     "Product Name",
-    "Ordered Quantity",
-    "Previously Received",
-    "Remaining Quantity",
-    "Receiving Quantity",
+    "Ordered",
+    "Received",
+    "Defective",
+    "Remaining",
+
+];
+
+// extra inputs while items can still be received
+const RECEIVE_COLUMNS = [
+
+    "Receiving Qty",
+    "Defective Qty",
     "Purchase Price",
+    "Discount (%)",
 
 ];
 
 const INPUT_CLASS =
-    "w-28 rounded-lg border border-gray-300 bg-white px-3 py-2 text-right text-sm outline-none focus:border-blue-600 disabled:bg-gray-100";
+    "rounded-lg border bg-white px-2.5 py-2 text-right text-sm outline-none focus:border-blue-600 disabled:bg-gray-100";
+
+const WHOLE_NUMBER = /^\d{1,7}$/;
+
+const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
+
+const PERCENT = /^\d{1,3}(\.\d{1,2})?$/;
+
+const units = (value) => value.toLocaleString("en-IN");
 
 
 function StatusBadge({ status }) {
@@ -104,27 +122,165 @@ function SummaryRow({ label, value }) {
 }
 
 
-// Receiving quantities and prices start at what is left and the order price.
-const startingInputs = (po) => Object.fromEntries(
+// ========================================
+// Receive Form
+// prefilled with remaining qty, 0 defective, purchase price, 0 discount
+// ========================================
 
-    po.items.map((item) => [
+const initialInputs = (po) => Object.fromEntries(
 
-        item.id,
+    (OPEN_STATUSES.includes(po.status) ? po.items : [])
+        .filter((item) => item.remaining_qty > 0)
+        .map((item) => {
 
-        {
-            quantity: String(item.remaining_qty),
-            price: item.unit_price.toFixed(2),
-        },
+            const price = Number(item.product?.purchase_price) > 0
+                ? Number(item.product.purchase_price)
+                : item.unit_price;
 
-    ])
+            return [item.id, {
+                quantity: String(item.remaining_qty),
+                defective: "0",
+                price: price > 0 ? price.toFixed(2) : "",
+                discount: "0",
+            }];
+
+        })
 
 );
 
 
+// one form row, empty fields count as 0
+const readLine = (item, value = {}) => {
+
+    const text = (field) => String(value[field] ?? "").trim();
+
+    const quantityText = text("quantity");
+    const defectiveText = text("defective");
+    const priceText = text("price");
+    const discountText = text("discount");
+
+    const errors = {};
+
+    if (quantityText && !WHOLE_NUMBER.test(quantityText)) {
+        errors.quantity = "Receiving quantity must be a whole number.";
+    }
+
+    if (defectiveText && !WHOLE_NUMBER.test(defectiveText)) {
+        errors.defective = "Defective quantity must be a whole number.";
+    }
+
+    const quantity = errors.quantity ? 0 : Number(quantityText || 0);
+    const defective = errors.defective ? 0 : Number(defectiveText || 0);
+
+    if (quantity + defective > item.remaining_qty) {
+        errors.total = `Received and defective together can be at most ${item.remaining_qty}.`;
+    }
+
+    const priceValid = MONEY.test(priceText) && Number(priceText) > 0;
+
+    if (priceText && !priceValid) {
+        errors.price = "Enter a valid purchase price.";
+    } else if (quantity > 0 && !priceText) {
+        errors.price = "Enter the purchase price.";
+    }
+
+    if (discountText && !(PERCENT.test(discountText) && Number(discountText) <= 100)) {
+        errors.discount = "Discount must be from 0 to 100%.";
+    }
+
+    return {
+        item,
+        quantity,
+        defective,
+        price: priceValid ? Number(priceText) : null,
+        discount: errors.discount ? 0 : Number(discountText || 0),
+        errors,
+    };
+
+};
+
+
+// whole receipt: lines, live totals and the request payload
+const readReceipt = (po, inputs, discountInput) => {
+
+    const lines = OPEN_STATUSES.includes(po.status)
+        ? po.items
+            .filter((item) => item.remaining_qty > 0)
+            .map((item) => readLine(item, inputs[item.id]))
+        : [];
+
+    const entered = lines.filter((line) => line.quantity > 0 || line.defective > 0);
+
+    // only good units are paid for
+    const paid = lines.filter((line) => line.quantity > 0 && line.price !== null);
+
+    const discountText = discountInput.trim();
+
+    const discountValid = !discountText || MONEY.test(discountText);
+
+    const summary = calculateStoreOrderSummary(
+
+        paid.map((line) => ({
+            quantity: line.quantity,
+            unit_price: line.price,
+            discount_percent: line.discount,
+            gst_rate: line.item.gst_rate,
+        })),
+
+        discountValid ? Number(discountText || 0) : 0,
+
+        po.is_inter_state
+
+    );
+
+    let discountError = "";
+
+    if (!discountValid) {
+        discountError = "Enter a valid discount.";
+    } else if (Number(discountText || 0) > summary.subtotal) {
+        discountError = "Discount cannot be more than the subtotal.";
+    }
+
+    const hasErrors =
+        lines.some((line) => Object.keys(line.errors).length > 0) || Boolean(discountError);
+
+    return {
+
+        lines: new Map(lines.map((line) => [line.item.id, line])),
+
+        summary,
+
+        discountError,
+
+        ready: entered.length > 0 && !hasErrors,
+
+        receivedQty: entered.reduce((total, line) => total + line.quantity, 0),
+
+        defectiveQty: entered.reduce((total, line) => total + line.defective, 0),
+
+        payload: {
+
+            items: entered.map((line) => ({
+                item_id: line.item.id,
+                received_qty: line.quantity,
+                damaged_qty: line.defective,
+                ...(line.price !== null ? { unit_price: line.price } : {}),
+                discount_percent: line.discount,
+            })),
+
+            discount: discountValid ? Number(discountText || 0) : 0,
+
+        },
+
+    };
+
+};
+
+
 // ========================================
 // Purchase Order Details
-// Receive products: each receipt becomes its own stock batch
-// with the price paid. Cancel what is left.
+// good units become a stock batch + invoice at the discounted price
+// defective units are not paid and stay pending
 // ========================================
 
 export default function PurchaseOrderDetails() {
@@ -142,6 +298,8 @@ export default function PurchaseOrderDetails() {
     const [po, setPO] = useState(null);
 
     const [inputs, setInputs] = useState({});
+
+    const [receiveDiscount, setReceiveDiscount] = useState("");
 
     const [loading, setLoading] = useState(true);
 
@@ -180,7 +338,9 @@ export default function PurchaseOrderDetails() {
 
                 setPO(result.purchase_order);
 
-                setInputs(startingInputs(result.purchase_order));
+                setInputs(initialInputs(result.purchase_order));
+
+                setReceiveDiscount("0");
 
             } catch (error) {
 
@@ -203,7 +363,7 @@ export default function PurchaseOrderDetails() {
     }, [authLoading, id, refreshKey]);
 
 
-    // Opened with the list's Receive action: go to the first receiving input.
+    // came from the list's Receive button, focus the first input
     const wantsReceive = searchParams.get("action") === "receive";
 
     useEffect(() => {
@@ -226,77 +386,102 @@ export default function PurchaseOrderDetails() {
     };
 
 
-    const handleReceive = async (items) => {
+    // defective comes out of receiving qty, sum never exceeds remaining
+    const setDefective = (item, value) => {
+
+        setInputs((previous) => {
+
+            const current = previous[item.id] || {};
+
+            const defective = WHOLE_NUMBER.test(value.trim()) ? Number(value) : 0;
+
+            const quantity = Number(current.quantity) || 0;
+
+            const fits = defective <= item.remaining_qty;
+
+            return {
+
+                ...previous,
+
+                [item.id]: {
+                    ...current,
+                    defective: value,
+                    ...(fits && quantity + defective > item.remaining_qty
+                        ? { quantity: String(item.remaining_qty - defective) }
+                        : {}),
+                },
+
+            };
+
+        });
+
+    };
+
+
+    const handleReceive = async () => {
+
+        if (!po) return;
+
+        const receipt = readReceipt(po, inputs, receiveDiscount);
+
+        if (!receipt.ready) return;
 
         setReceiveError("");
 
         setSuccessMessage("");
 
-        const entries = [];
-
-        for (const item of items) {
-
-            if (item.remaining_qty <= 0) continue;
-
-            const value = inputs[item.id] || {};
-
-            const quantity = value.quantity === "" ? 0 : Number(value.quantity);
-
-            if (!Number.isInteger(quantity) || quantity < 0) {
-
-                setReceiveError("Receiving quantity must be a whole number.");
-
-                return;
-
-            }
-
-            if (quantity > item.remaining_qty) {
-
-                setReceiveError(`You can receive at most ${item.remaining_qty} of ${item.product.name}.`);
-
-                return;
-
-            }
-
-            if (quantity === 0) continue;
-
-            if (!/^\d{1,10}(\.\d{1,2})?$/.test(String(value.price).trim()) || Number(value.price) <= 0) {
-
-                setReceiveError(`Enter a valid purchase price for ${item.product.name}.`);
-
-                return;
-
-            }
-
-            entries.push({
-
-                item_id: item.id,
-
-                received_qty: quantity,
-
-                unit_price: value.price,
-
-            });
-
-        }
-
-        if (entries.length === 0) {
-
-            setReceiveError("Enter a receiving quantity for at least one product.");
-
-            return;
-
-        }
-
         setIsReceiving(true);
 
         try {
 
-            await receivePurchaseOrder(id, { items: entries });
+            const result = await receivePurchaseOrder(id, receipt.payload);
 
-            const units = entries.reduce((total, entry) => total + entry.received_qty, 0);
+            const invoice = result.purchase_invoice;
 
-            setSuccessMessage(`Received ${units.toLocaleString("en-IN")} units. Stock updated.`);
+            const defectiveText = receipt.defectiveQty > 0
+                ? ` (${units(receipt.defectiveQty)} defective)`
+                : "";
+
+            setSuccessMessage(
+
+                receipt.receivedQty > 0 ? (
+
+                    <>
+
+                        Received {units(receipt.receivedQty)} units{defectiveText}. Stock updated
+
+                        {invoice && (
+
+                            <>
+
+                                {" "}and purchase invoice{" "}
+
+                                <Link
+                                    to={`/purchase-invoices/${invoice.id}`}
+                                    className="font-medium underline"
+                                >
+
+                                    {invoice.invoice_number}
+
+                                </Link>
+
+                                {" "}created
+
+                            </>
+
+                        )}
+
+                        .
+
+                    </>
+
+                ) : (
+
+                    `Recorded ${units(receipt.defectiveQty)} defective units. They stay pending on this order.`
+
+                )
+
+            );
 
             setRefreshKey((previous) => previous + 1);
 
@@ -361,11 +546,13 @@ export default function PurchaseOrderDetails() {
 
     const isOpen = OPEN_STATUSES.includes(po.status);
 
-    const totals = po.totals;
-
     const firstReceivableId = isOpen
         ? po.items.find((item) => item.remaining_qty > 0)?.id
         : null;
+
+    const receipt = readReceipt(po, inputs, receiveDiscount);
+
+    const receiptTotals = receipt.summary;
 
 
     return (
@@ -421,8 +608,8 @@ export default function PurchaseOrderDetails() {
 
                             <button
                                 type="button"
-                                disabled={isReceiving || loading}
-                                onClick={() => handleReceive(po?.items ?? [])}
+                                disabled={isReceiving || loading || !receipt.ready}
+                                onClick={handleReceive}
                                 className="cursor-pointer rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                             >
 
@@ -592,9 +779,22 @@ export default function PurchaseOrderDetails() {
 
                                     <th
                                         key={column}
-                                        className={`px-4 py-3 font-semibold text-gray-600 ${
+                                        className={`px-3 py-3 font-semibold text-gray-600 ${
                                             index > 0 ? "text-right" : ""
                                         }`}
+                                    >
+
+                                        {column}
+
+                                    </th>
+
+                                ))}
+
+                                {isOpen && RECEIVE_COLUMNS.map((column) => (
+
+                                    <th
+                                        key={column}
+                                        className="bg-blue-50 px-3 py-3 text-right font-semibold text-blue-700"
                                     >
 
                                         {column}
@@ -615,76 +815,149 @@ export default function PurchaseOrderDetails() {
 
                                 const value = inputs[item.id] || {};
 
+                                const line = receipt.lines.get(item.id);
+
+                                const errors = line?.errors || {};
+
+                                const lineError = Object.values(errors)[0];
+
                                 const isFirst = item.id === firstReceivableId;
+
+                                const border = (invalid) =>
+                                    invalid ? "border-red-400" : "border-gray-300";
 
                                 return (
 
                                     <tr key={item.id}>
 
-                                        <td className="px-4 py-4 font-medium text-gray-900">
+                                        <td className="min-w-40 whitespace-normal px-3 py-4 font-medium text-gray-900">
 
                                             {item.product?.name}
 
-                                        </td>
+                                            {lineError && (
 
-                                        <td className="px-4 py-4 text-right">{item.ordered_qty}</td>
+                                                <p className="mt-1 text-xs font-normal text-red-600">
 
-                                        <td className="px-4 py-4 text-right">{item.received_qty}</td>
+                                                    {lineError}
 
-                                        <td className="px-4 py-4 text-right">{item.remaining_qty}</td>
+                                                </p>
 
-                                        <td className="px-4 py-3 text-right">
-
-                                            {canReceive ? (
-
-                                                <input
-                                                    ref={isFirst ? firstInputRef : undefined}
-                                                    type="number"
-                                                    min="0"
-                                                    max={item.remaining_qty}
-                                                    step="1"
-                                                    aria-label={`Receiving quantity for ${item.product?.name}`}
-                                                    value={value.quantity ?? ""}
-                                                    disabled={isReceiving}
-                                                    onChange={(e) =>
-                                                        setInput(item.id, "quantity", e.target.value)
-                                                    }
-                                                    className={INPUT_CLASS}
-                                                />
-
-                                            ) : "—"}
+                                            )}
 
                                         </td>
 
-                                        <td className="px-4 py-3 text-right">
+                                        <td className="px-3 py-4 text-right">{item.ordered_qty}</td>
 
-                                            {canReceive ? (
+                                        <td className="px-3 py-4 text-right">{item.received_qty}</td>
 
-                                                <div className="ml-auto flex w-36 overflow-hidden rounded-lg border border-gray-300 focus-within:border-blue-600">
+                                        <td className="px-3 py-4 text-right">{item.damaged_qty || 0}</td>
 
-                                                    <span className="flex items-center border-r border-gray-300 bg-gray-50 px-3 text-gray-500">
+                                        <td className="px-3 py-4 text-right font-medium text-gray-900">{item.remaining_qty}</td>
 
-                                                        ₹
+                                        {isOpen && (
 
-                                                    </span>
+                                            <>
 
-                                                    <input
-                                                        type="text"
-                                                        inputMode="decimal"
-                                                        aria-label={`Purchase price for ${item.product?.name}`}
-                                                        value={value.price ?? ""}
-                                                        disabled={isReceiving}
-                                                        onChange={(e) =>
-                                                            setInput(item.id, "price", e.target.value)
-                                                        }
-                                                        className="w-full px-3 py-2 text-right text-sm outline-none"
-                                                    />
+                                                <td className="bg-blue-50/40 px-3 py-3 text-right">
 
-                                                </div>
+                                                    {canReceive ? (
 
-                                            ) : formatCurrency(item.unit_price)}
+                                                        <input
+                                                            ref={isFirst ? firstInputRef : undefined}
+                                                            type="number"
+                                                            min="0"
+                                                            max={item.remaining_qty}
+                                                            step="1"
+                                                            aria-label={`Receiving quantity for ${item.product?.name}`}
+                                                            value={value.quantity ?? ""}
+                                                            disabled={isReceiving}
+                                                            onChange={(e) =>
+                                                                setInput(item.id, "quantity", e.target.value)
+                                                            }
+                                                            className={`w-20 ${INPUT_CLASS} ${border(errors.quantity || errors.total)}`}
+                                                        />
 
-                                        </td>
+                                                    ) : "—"}
+
+                                                </td>
+
+                                                <td className="bg-blue-50/40 px-3 py-3 text-right">
+
+                                                    {canReceive ? (
+
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            max={item.remaining_qty}
+                                                            step="1"
+                                                            aria-label={`Defective quantity for ${item.product?.name}`}
+                                                            value={value.defective ?? ""}
+                                                            disabled={isReceiving}
+                                                            onChange={(e) =>
+                                                                setDefective(item, e.target.value)
+                                                            }
+                                                            className={`w-20 ${INPUT_CLASS} ${border(errors.defective || errors.total)}`}
+                                                        />
+
+                                                    ) : "—"}
+
+                                                </td>
+
+                                                <td className="bg-blue-50/40 px-3 py-3 text-right">
+
+                                                    {canReceive ? (
+
+                                                        <div
+                                                            className={`ml-auto flex w-32 overflow-hidden rounded-lg border bg-white focus-within:border-blue-600 ${border(errors.price)}`}
+                                                        >
+
+                                                            <span className="flex items-center border-r border-gray-300 bg-gray-50 px-2.5 text-gray-500">
+
+                                                                ₹
+
+                                                            </span>
+
+                                                            <input
+                                                                type="text"
+                                                                inputMode="decimal"
+                                                                aria-label={`Purchase price for ${item.product?.name}`}
+                                                                value={value.price ?? ""}
+                                                                disabled={isReceiving}
+                                                                onChange={(e) =>
+                                                                    setInput(item.id, "price", e.target.value)
+                                                                }
+                                                                className="w-full px-2.5 py-2 text-right text-sm outline-none"
+                                                            />
+
+                                                        </div>
+
+                                                    ) : "—"}
+
+                                                </td>
+
+                                                <td className="bg-blue-50/40 px-3 py-3 text-right">
+
+                                                    {canReceive ? (
+
+                                                        <input
+                                                            type="text"
+                                                            inputMode="decimal"
+                                                            aria-label={`Discount percent for ${item.product?.name}`}
+                                                            value={value.discount ?? ""}
+                                                            disabled={isReceiving}
+                                                            onChange={(e) =>
+                                                                setInput(item.id, "discount", e.target.value)
+                                                            }
+                                                            className={`w-20 ${INPUT_CLASS} ${border(errors.discount)}`}
+                                                        />
+
+                                                    ) : "—"}
+
+                                                </td>
+
+                                            </>
+
+                                        )}
 
                                     </tr>
 
@@ -701,70 +974,119 @@ export default function PurchaseOrderDetails() {
             </section>
 
 
-            {/* Order Summary */}
+            {/* Receipt Summary */}
 
-            <div className="grid grid-cols-1 xl:grid-cols-3">
+            {isOpen && (
 
-                <section className="rounded-xl border border-gray-200 bg-white shadow-sm xl:col-start-3">
+                <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
 
-                    <div className="border-b border-gray-200 px-5 py-4">
+                    <section className="rounded-xl border border-gray-200 bg-white shadow-sm xl:col-start-3">
 
-                        <h2 className="font-semibold text-gray-900">
+                        <div className="border-b border-gray-200 px-5 py-4">
 
-                            Order Summary
+                            <h2 className="font-semibold text-gray-900">
 
-                        </h2>
+                                Receipt Summary
 
-                    </div>
-
-                    <div className="space-y-4 p-5">
-
-                        <SummaryRow
-                            label="Total Quantity"
-                            value={Number(totals.total_quantity).toLocaleString("en-IN")}
-                        />
-
-                        <SummaryRow label="Subtotal" value={formatCurrency(totals.subtotal)} />
-
-                        <SummaryRow label="Discount" value={formatCurrency(totals.discount)} />
-
-                        <div className="border-t border-gray-100" />
-
-                        <SummaryRow label="Taxable Amount" value={formatCurrency(totals.taxable_amount)} />
-
-                        {totals.is_inter_state ? (
-
-                            <SummaryRow label="IGST" value={formatCurrency(totals.igst)} />
-
-                        ) : (
-
-                            <>
-
-                                <SummaryRow label="CGST" value={formatCurrency(totals.cgst)} />
-
-                                <SummaryRow label="SGST" value={formatCurrency(totals.sgst)} />
-
-                            </>
-
-                        )}
-
-                        <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-4">
-
-                            <span className="font-semibold text-gray-900">Grand Total</span>
-
-                            <span className="text-xl font-bold text-gray-900">
-
-                                {formatCurrency(totals.grand_total)}
-
-                            </span>
+                            </h2>
 
                         </div>
 
-                    </div>
+                        <div className="space-y-4 p-5">
 
-                </section>
+                            <SummaryRow label="Subtotal" value={formatCurrency(receiptTotals.subtotal)} />
 
-            </div>
+                            <div>
+
+                                <div className="flex items-center justify-between gap-4">
+
+                                    <label
+                                        htmlFor="receipt-discount"
+                                        className="text-sm text-gray-600"
+                                    >
+
+                                        Discount
+
+                                    </label>
+
+                                    <div
+                                        className={`flex w-36 overflow-hidden rounded-lg border focus-within:border-blue-600 ${
+                                            receipt.discountError ? "border-red-400" : "border-gray-300"
+                                        }`}
+                                    >
+
+                                        <span className="flex items-center border-r border-gray-300 bg-gray-50 px-3 text-sm text-gray-500">
+
+                                            ₹
+
+                                        </span>
+
+                                        <input
+                                            id="receipt-discount"
+                                            type="text"
+                                            inputMode="decimal"
+                                            aria-label="Receipt discount"
+                                            value={receiveDiscount}
+                                            disabled={isReceiving}
+                                            onChange={(e) => setReceiveDiscount(e.target.value)}
+                                            className="w-full px-3 py-2 text-right text-sm outline-none disabled:bg-gray-100"
+                                        />
+
+                                    </div>
+
+                                </div>
+
+                                {receipt.discountError && (
+
+                                    <p className="mt-1 text-right text-xs text-red-600">
+
+                                        {receipt.discountError}
+
+                                    </p>
+
+                                )}
+
+                            </div>
+
+                            <div className="border-t border-gray-100" />
+
+                            <SummaryRow label="Taxable Amount" value={formatCurrency(receiptTotals.taxableAmount)} />
+
+                            {po.is_inter_state ? (
+
+                                <SummaryRow label="IGST" value={formatCurrency(receiptTotals.igst)} />
+
+                            ) : (
+
+                                <>
+
+                                    <SummaryRow label="CGST" value={formatCurrency(receiptTotals.cgst)} />
+
+                                    <SummaryRow label="SGST" value={formatCurrency(receiptTotals.sgst)} />
+
+                                </>
+
+                            )}
+
+                            <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-4">
+
+                                <span className="font-semibold text-gray-900">Total</span>
+
+                                <span className="text-xl font-bold text-gray-900">
+
+                                    {formatCurrency(receiptTotals.grandTotal)}
+
+                                </span>
+
+                            </div>
+
+                        </div>
+
+                    </section>
+
+                </div>
+
+            )}
 
 
             {showCancel && (

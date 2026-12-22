@@ -35,6 +35,9 @@ const TD_RIGHT = `${TD} text-right`;
 
 const LINK = "whitespace-nowrap font-medium text-blue-600 hover:underline";
 
+const CHECKBOX =
+    "h-4 w-4 cursor-pointer rounded border-gray-300 accent-blue-600 disabled:cursor-not-allowed disabled:opacity-40";
+
 const STOCK_BADGE_CLASSES = {
     "Out of Stock": "bg-red-100 text-red-700",
     "Low Stock": "bg-amber-100 text-amber-700",
@@ -42,7 +45,14 @@ const STOCK_BADGE_CLASSES = {
 
 
 // ========================================
-// Links: SO-1, SO-2
+// Orderable Rows (active, qty left to order)
+// ========================================
+
+const canOrder = (row) => row.active && row.to_order > 0;
+
+
+// ========================================
+// Order Links (SO-1, SO-2)
 // ========================================
 
 function OrderLinks({ orders, path, field }) {
@@ -63,45 +73,6 @@ function OrderLinks({ orders, path, field }) {
         </span>
 
     ));
-
-}
-
-
-// ========================================
-// Why a Purchase Order Is Suggested
-// "store orders SO-1, SO-2 and min stock"
-// ========================================
-
-function PlanReason({ group }) {
-
-    const hasOrders = group.store_orders.length > 0;
-
-    if (!hasOrders && !group.restock) return null;
-
-    return (
-
-        <p className="mt-1 text-sm text-gray-500">
-
-            For{" "}
-
-            {hasOrders && (
-                <>
-                    store orders{" "}
-                    <OrderLinks
-                        orders={group.store_orders}
-                        path="/store-orders"
-                        field="so_number"
-                    />
-                </>
-            )}
-
-            {hasOrders && group.restock && " and "}
-
-            {group.restock && "min stock"}
-
-        </p>
-
-    );
 
 }
 
@@ -128,6 +99,8 @@ export default function PurchasePlanning() {
     const [serverError, setServerError] = useState("");
 
     const [refreshKey, setRefreshKey] = useState(0);
+
+    const [selected, setSelected] = useState([]);
 
 
     // ========================================
@@ -192,9 +165,15 @@ export default function PurchasePlanning() {
 
     const rows = plan?.rows ?? [];
 
-    const groups = plan?.groups ?? [];
+    const orderableRows = rows.filter(canOrder);
 
-    const noVendor = plan?.no_vendor ?? [];
+    const selectedRows = orderableRows.filter((row) =>
+        selected.includes(row.product_id)
+    );
+
+    const allSelected =
+        orderableRows.length > 0 &&
+        selectedRows.length === orderableRows.length;
 
     const statistics = [
         {
@@ -212,7 +191,7 @@ export default function PurchasePlanning() {
         {
             label: "Units to Order",
             value: formatNumber(
-                groups.reduce((total, group) => total + group.quantity, 0)
+                orderableRows.reduce((total, row) => total + row.to_order, 0)
             ),
             icon: ClipboardList,
             color: "bg-amber-50 text-amber-600",
@@ -231,7 +210,7 @@ export default function PurchasePlanning() {
         {
             label: "Estimated Purchase Cost",
             value: formatCurrency(
-                groups.reduce((total, group) => total + group.cost, 0)
+                orderableRows.reduce((total, row) => total + row.cost, 0)
             ),
             icon: IndianRupee,
             color: "bg-green-50 text-green-600",
@@ -239,6 +218,50 @@ export default function PurchasePlanning() {
     ];
 
     const isLoading = loading || authLoading;
+
+
+    // ========================================
+    // Selection
+    // ========================================
+
+    const toggleRow = (productId) => {
+
+        setSelected((previous) =>
+            previous.includes(productId)
+                ? previous.filter((id) => id !== productId)
+                : [...previous, productId]
+        );
+
+    };
+
+    const toggleAll = () => {
+
+        setSelected(
+            allSelected
+                ? []
+                : orderableRows.map((row) => row.product_id)
+        );
+
+    };
+
+
+    // ========================================
+    // Create PO From Selected Products
+    // ========================================
+
+    const handleCreatePurchaseOrder = () => {
+
+        navigate("/purchase-orders/create", {
+            state: {
+                from: "planning",
+                items: selectedRows.map((row) => ({
+                    product_id: row.product_id,
+                    quantity: row.to_order,
+                })),
+            },
+        });
+
+    };
 
 
     // ========================================
@@ -336,7 +359,7 @@ export default function PurchasePlanning() {
                     <strong>
                         To Order = Needed + Min Stock − In Stock − On Order
                     </strong>
-                    , bought from the vendor with the lowest purchase price.
+                    .
                 </p>
             </div>
 
@@ -349,291 +372,163 @@ export default function PurchasePlanning() {
 
             ) : plan && (
 
-                <>
+                <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
 
-                    {/* Suggested Purchase Orders */}
-                    <section className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
 
-                        <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                            Suggested Purchase Orders
+                        <h2 className="font-semibold text-gray-900">
+                            Shortage by Product
                         </h2>
 
+                        <button
+                            type="button"
+                            onClick={handleCreatePurchaseOrder}
+                            disabled={selectedRows.length === 0}
+                            className="cursor-pointer rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            Create Purchase Order
+                        </button>
 
-                        {noVendor.length > 0 && (
-                            <div
-                                role="alert"
-                                className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
-                            >
-                                <TriangleAlert
-                                    size={18}
-                                    className="mt-0.5 shrink-0"
-                                />
+                    </div>
 
-                                <p>
-                                    No vendor supplies{" "}
+                    <div className="overflow-x-auto">
 
-                                    {noVendor.map((row, index) => (
-                                        <span key={row.product_id}>
-                                            {index > 0 && ", "}
-                                            <strong>{row.name}</strong>
-                                            {` (${formatNumber(row.to_order)} to order)`}
-                                        </span>
-                                    ))}
+                        <table className="w-full whitespace-nowrap">
 
-                                    . Add it to a vendor on the Vendors page to order it.
-                                </p>
-                            </div>
-                        )}
+                            <thead className="bg-gray-50">
+                                <tr>
+                                    <th className="w-12 px-5 py-3">
+                                        <input
+                                            type="checkbox"
+                                            aria-label="Select all products"
+                                            checked={allSelected}
+                                            disabled={orderableRows.length === 0}
+                                            onChange={toggleAll}
+                                            className={CHECKBOX}
+                                        />
+                                    </th>
+                                    <th className={TH}>Product</th>
+                                    <th className={TH_RIGHT}>Stock</th>
+                                    <th className={TH_RIGHT}>Min Stock</th>
+                                    <th className={TH_RIGHT}>Needed</th>
+                                    <th className={TH}>On Order</th>
+                                    <th className={TH_RIGHT}>To Order</th>
+                                    <th className={TH_RIGHT}>Purchase Price</th>
+                                    <th className={TH_RIGHT}>Cost</th>
+                                    <th className={TH}>Store Orders</th>
+                                </tr>
+                            </thead>
 
+                            <tbody className="divide-y divide-gray-100">
 
-                        {groups.length === 0 && (
-                            <div
-                                role="status"
-                                className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700"
-                            >
-                                Nothing to order. Stock and the purchase orders already
-                                placed cover every open store order and every
-                                product&apos;s min stock.
-                            </div>
-                        )}
-
-
-                        {groups.map((group) => (
-
-                            <section
-                                key={group.vendor.id}
-                                className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm"
-                            >
-
-                                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 px-5 py-4">
-
-                                    <div className="min-w-0">
-
-                                        <h3 className="font-semibold text-gray-900">
-                                            {group.vendor.vendor_name}
-                                        </h3>
-
-                                        <PlanReason group={group} />
-
-                                    </div>
-
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            navigate(
-                                                `/purchase-orders/create?vendor=${group.vendor.id}&from=planning`
-                                            )
-                                        }
-                                        className="cursor-pointer rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
-                                    >
-                                        Create Purchase Order
-                                    </button>
-
-                                </div>
-
-                                <div className="overflow-x-auto">
-
-                                    <table className="w-full whitespace-nowrap">
-
-                                        <thead className="bg-gray-50">
-                                            <tr>
-                                                <th className={TH}>Product Name</th>
-                                                <th className={TH}>SKU</th>
-                                                <th className={TH_RIGHT}>Needed</th>
-                                                <th className={TH_RIGHT}>Min Stock</th>
-                                                <th className={TH_RIGHT}>In Stock</th>
-                                                <th className={TH_RIGHT}>On Order</th>
-                                                <th className={TH_RIGHT}>To Order</th>
-                                                <th className={TH_RIGHT}>Purchase Price</th>
-                                                <th className={TH_RIGHT}>Line Total</th>
-                                            </tr>
-                                        </thead>
-
-                                        <tbody className="divide-y divide-gray-100">
-
-                                            {group.rows.map((row) => (
-                                                <tr
-                                                    key={row.product_id}
-                                                    className="hover:bg-gray-50"
-                                                >
-                                                    <td className={TD}>{row.name}</td>
-                                                    <td className={`${TD} font-mono`}>{row.sku}</td>
-                                                    <td className={TD_RIGHT}>{formatNumber(row.needed)}</td>
-                                                    <td className={TD_RIGHT}>{formatNumber(row.min_stock)}</td>
-                                                    <td className={TD_RIGHT}>{formatNumber(row.stock)}</td>
-                                                    <td className={TD_RIGHT}>{formatNumber(row.on_order)}</td>
-                                                    <td className={`${TD_RIGHT} font-semibold text-gray-900`}>
-                                                        {formatNumber(row.to_order)}
-                                                    </td>
-                                                    <td className={TD_RIGHT}>{formatCurrency(row.price)}</td>
-                                                    <td className={TD_RIGHT}>
-                                                        {formatCurrency(row.to_order * row.price)}
-                                                    </td>
-                                                </tr>
-                                            ))}
-
-                                        </tbody>
-
-                                        <tfoot className="border-t border-gray-200 bg-gray-50 font-semibold text-gray-900">
-                                            <tr>
-                                                <td
-                                                    colSpan={6}
-                                                    className={`${TD} font-semibold text-gray-900`}
-                                                >
-                                                    Total
-                                                </td>
-                                                <td className={`${TD_RIGHT} font-semibold text-gray-900`}>
-                                                    {formatNumber(group.quantity)}
-                                                </td>
-                                                <td className={TD} />
-                                                <td className={`${TD_RIGHT} font-semibold text-gray-900`}>
-                                                    {formatCurrency(group.cost)}
-                                                </td>
-                                            </tr>
-                                        </tfoot>
-
-                                    </table>
-
-                                </div>
-
-                            </section>
-
-                        ))}
-
-                    </section>
-
-
-                    {/* Shortage by Product */}
-                    <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-
-                        <div className="border-b border-gray-100 px-5 py-4">
-                            <h2 className="font-semibold text-gray-900">
-                                Shortage by Product
-                            </h2>
-                        </div>
-
-                        <div className="overflow-x-auto">
-
-                            <table className="w-full whitespace-nowrap">
-
-                                <thead className="bg-gray-50">
+                                {rows.length === 0 && (
                                     <tr>
-                                        <th className={TH}>Product Name</th>
-                                        <th className={TH}>Store Orders</th>
-                                        <th className={TH_RIGHT}>Needed</th>
-                                        <th className={TH_RIGHT}>Min Stock</th>
-                                        <th className={TH_RIGHT}>In Stock</th>
-                                        <th className={TH_RIGHT}>Shortage</th>
-                                        <th className={TH}>On Order</th>
-                                        <th className={TH_RIGHT}>To Order</th>
-                                        <th className={TH}>Vendor</th>
-                                    </tr>
-                                </thead>
-
-                                <tbody className="divide-y divide-gray-100">
-
-                                    {rows.length === 0 && (
-                                        <tr>
-                                            <td
-                                                colSpan={9}
-                                                className={`${TD} text-center text-gray-500`}
-                                            >
-                                                No shortages. Stock covers every open store
-                                                order and every product&apos;s min stock.
-                                            </td>
-                                        </tr>
-                                    )}
-
-                                    {rows.map((row) => (
-                                        <tr
-                                            key={row.product_id}
-                                            className="hover:bg-gray-50"
+                                        <td
+                                            colSpan={10}
+                                            className={`${TD} text-center text-gray-500`}
                                         >
-                                            <td className={TD}>
+                                            No shortages. Stock covers every open store
+                                            order and every product&apos;s min stock.
+                                        </td>
+                                    </tr>
+                                )}
+
+                                {rows.map((row) => (
+                                    <tr
+                                        key={row.product_id}
+                                        className="hover:bg-gray-50"
+                                    >
+                                        <td className="px-5 py-3.5">
+                                            <input
+                                                type="checkbox"
+                                                aria-label={`Select ${row.name}`}
+                                                checked={selectedRows.includes(row)}
+                                                disabled={!canOrder(row)}
+                                                onChange={() => toggleRow(row.product_id)}
+                                                className={CHECKBOX}
+                                            />
+                                        </td>
+
+                                        <td className={TD}>
+
+                                            <p className="font-medium text-gray-900">
 
                                                 {row.name}
 
-                                                {row.low && (
-                                                    <span
-                                                        className={`ml-2 inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${STOCK_BADGE_CLASSES[row.stock_status] || "bg-amber-100 text-amber-700"}`}
-                                                    >
-                                                        {row.stock_status}
-                                                    </span>
-                                                )}
+                                            </p>
 
-                                            </td>
+                                            <p className="font-mono text-xs text-gray-500">
+                                                {row.sku}
+                                            </p>
 
-                                            <td className={TD}>
-                                                {row.store_orders.length > 0 ? (
+                                        </td>
+
+                                        <td className={TD_RIGHT}>
+
+                                            {(row.low || row.stock_status === "Out of Stock") && (
+                                                <span
+                                                    className={`mr-2 inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${STOCK_BADGE_CLASSES[row.stock_status] || "bg-amber-100 text-amber-700"}`}
+                                                >
+                                                    {row.stock_status}
+                                                </span>
+                                            )}
+
+                                            {formatNumber(row.stock)}
+
+                                        </td>
+
+                                        <td className={TD_RIGHT}>{formatNumber(row.min_stock)}</td>
+
+                                        <td className={TD_RIGHT}>{formatNumber(row.needed)}</td>
+
+                                        <td className={TD}>
+                                            {row.purchase_orders.length > 0 ? (
+                                                <>
+                                                    {formatNumber(row.on_order)} ·{" "}
                                                     <OrderLinks
-                                                        orders={row.store_orders}
-                                                        path="/store-orders"
-                                                        field="so_number"
+                                                        orders={row.purchase_orders}
+                                                        path="/purchase-orders"
+                                                        field="po_number"
                                                     />
-                                                ) : "—"}
-                                            </td>
+                                                </>
+                                            ) : "—"}
+                                        </td>
 
-                                            <td className={TD_RIGHT}>{formatNumber(row.needed)}</td>
+                                        <td className={TD_RIGHT}>
+                                            {row.to_order > 0 ? (
+                                                <span className="font-semibold text-gray-900">
+                                                    {formatNumber(row.to_order)}
+                                                </span>
+                                            ) : (
+                                                <span className="inline-flex rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-700">
+                                                    Covered
+                                                </span>
+                                            )}
+                                        </td>
 
-                                            <td className={TD_RIGHT}>{formatNumber(row.min_stock)}</td>
+                                        <td className={TD_RIGHT}>{formatCurrency(row.price)}</td>
 
-                                            <td className={TD_RIGHT}>{formatNumber(row.stock)}</td>
+                                        <td className={TD_RIGHT}>{formatCurrency(row.cost)}</td>
 
-                                            <td className={`${TD_RIGHT} font-medium text-red-600`}>
-                                                {formatNumber(row.shortage)}
-                                            </td>
+                                        <td className={TD}>
+                                            {row.uncovered_orders.length > 0 ? (
+                                                <OrderLinks
+                                                    orders={row.uncovered_orders}
+                                                    path="/store-orders"
+                                                    field="so_number"
+                                                />
+                                            ) : "—"}
+                                        </td>
+                                    </tr>
+                                ))}
 
-                                            <td className={TD}>
-                                                {row.purchase_orders.length > 0 ? (
-                                                    <>
-                                                        {formatNumber(row.on_order)} ·{" "}
-                                                        <OrderLinks
-                                                            orders={row.purchase_orders}
-                                                            path="/purchase-orders"
-                                                            field="po_number"
-                                                        />
-                                                    </>
-                                                ) : "—"}
-                                            </td>
+                            </tbody>
 
-                                            <td className={TD_RIGHT}>
-                                                {row.to_order > 0 ? (
-                                                    <span className="font-semibold text-gray-900">
-                                                        {formatNumber(row.to_order)}
-                                                    </span>
-                                                ) : (
-                                                    <span className="inline-flex rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-700">
-                                                        Covered
-                                                    </span>
-                                                )}
-                                            </td>
+                        </table>
 
-                                            <td className={TD}>
-                                                {row.vendor ? (
-                                                    <Link
-                                                        to={`/vendors/${row.vendor.id}`}
-                                                        className={LINK}
-                                                    >
-                                                        {row.vendor.vendor_name}
-                                                    </Link>
-                                                ) : (
-                                                    <span className="font-medium text-red-600">
-                                                        No vendor
-                                                    </span>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
+                    </div>
 
-                                </tbody>
-
-                            </table>
-
-                        </div>
-
-                    </section>
-
-                </>
+                </section>
 
             )}
 

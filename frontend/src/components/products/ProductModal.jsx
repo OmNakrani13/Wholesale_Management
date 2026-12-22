@@ -12,12 +12,11 @@ import {
 import { formatCurrency } from "../../utils/format";
 import { useState } from "react";
 import Footer from "../common/Footer";
+import { apiFetch } from "../../services/api";
 
 // ========================================
 // Modal Titles
 // ========================================
-
-const API_URL = import.meta.env.VITE_API_URL;
 
 const TITLES = {
     add: "Add Product",
@@ -49,6 +48,13 @@ const FIELDS = [
         name: "unit",
         label: "Unit",
         options: UNITS,
+        required: true,
+    },
+    {
+        name: "purchase_price",
+        label: "Purchase Price (₹)",
+        type: "number",
+        step: "0.01",
         required: true,
     },
     {
@@ -134,7 +140,6 @@ export default function ProductModal({
     onClose,
     onSave,
     onToggleStatus,
-    accessToken,
 }) {
     const dialogRef = useRef(null);
 
@@ -193,7 +198,6 @@ export default function ProductModal({
                     product={product}
                     onSave={onSave}
                     onClose={onClose}
-                    accessToken={accessToken}
                 />
             )}
 
@@ -234,7 +238,6 @@ function ProductForm({
     product,
     onSave,
     onClose,
-    accessToken,
 }) {
     const {
         register,
@@ -263,23 +266,21 @@ function ProductForm({
             const isEdit = type === "edit";
 
             const url = isEdit
-                ? `${API_URL}/products/${product.id}`
-                : `${API_URL}/products`;
+                ? `/products/${product.id}`
+                : "/products";
 
-            const response = await fetch(url, {
+            const response = await apiFetch(url, {
                 method: isEdit ? "PATCH" : "POST",
 
                 headers: {
                     "Content-Type": "application/json",
-                    "Authorization": `Bearer ${accessToken}`,
                 },
-
-                credentials: "include",
 
                 body: JSON.stringify({
                     name: data.name,
                     sku: data.sku,
                     unit: data.unit,
+                    purchase_price: data.purchase_price,
                     selling_price: data.selling_price,
                     mrp: data.mrp,
                     gst_rate: data.gst_rate,
@@ -310,10 +311,8 @@ function ProductForm({
 
             }
 
-            // Update the product list in the parent component
             await onSave?.(result.product);
 
-            // Close modal after successful submission
             onClose();
 
         } catch (error) {
@@ -343,7 +342,7 @@ function ProductForm({
                 </div>
             )}
 
-            {/* Dynamic Form Fields */}
+            {/* Form Fields */}
 
             <div className="grid grid-cols-1 gap-5 p-6 sm:grid-cols-2">
                 {FIELDS.map((field) => (
@@ -505,6 +504,10 @@ function ProductDetails({
         ["Product Name", product.name],
         ["Unit", product.unit],
         [
+            "Purchase Price",
+            formatCurrency(product.purchase_price),
+        ],
+        [
             "Selling Price",
             formatCurrency(product.selling_price),
         ],
@@ -578,8 +581,6 @@ function StatusConfirm({
         try {
 
             await onConfirm();
-
-            // Close modal only after successful API response
 
             onClose();
 

@@ -1,4 +1,5 @@
 import prisma from "../config/prisma.js";
+import { logError } from "../middleware/logger.middleware.js";
 
 const findWholesaler = (userId) =>
   prisma.wholesaler.findUnique({
@@ -24,7 +25,7 @@ const handleProductError = (res, operation, error) => {
     return notFound(res);
   }
 
-  console.error(`Product ${operation} error:`, error.code || error.name);
+  logError(`Product ${operation} error`, error);
 
   return res.status(500).json({
     success: false,
@@ -34,17 +35,9 @@ const handleProductError = (res, operation, error) => {
 
 export const listProducts = async (req, res) => {
   try {
-    const wholesaler = await findWholesaler(req.user.userId);
-    if (!wholesaler) {
-      return res.status(404).json({
-        success: false,
-        message: "Wholesaler not found",
-      });
-    }
-
     const { search, page, limit } = req.productQuery;
     const where = {
-      wholesaler_id: wholesaler.id,
+      wholesaler_id: req.user.userId,
       ...(search && {
         OR: [
           { name: { contains: search, mode: "insensitive" } },
@@ -53,7 +46,9 @@ export const listProducts = async (req, res) => {
       }),
     };
 
-    const [products, total] = await prisma.$transaction([
+    // run together, each query is a round trip
+    const [wholesaler, products, total] = await Promise.all([
+      findWholesaler(req.user.userId),
       prisma.product.findMany({
         where,
         orderBy: [{ created_at: "desc" }, { id: "desc" }],
@@ -62,6 +57,13 @@ export const listProducts = async (req, res) => {
       }),
       prisma.product.count({ where }),
     ]);
+
+    if (!wholesaler) {
+      return res.status(404).json({
+        success: false,
+        message: "Wholesaler not found",
+      });
+    }
 
     return res.status(200).json({
       success: true,
@@ -76,7 +78,7 @@ export const listProducts = async (req, res) => {
   } catch (error) {
     return handleProductError(res, "list", error);
   }
-};7
+};
 
 export const getProduct = async (req, res) => {
   try {

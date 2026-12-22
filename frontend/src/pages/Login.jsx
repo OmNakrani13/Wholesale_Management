@@ -51,7 +51,7 @@ export default function Login() {
                 {
                     method: "POST",
 
-                    // Lets the browser store the refresh-token cookie.
+                    // so the browser keeps the refresh token cookie
                     credentials: "include",
 
                     headers: {
@@ -73,7 +73,6 @@ export default function Login() {
 
             setSuccessMessage("Login successful");
 
-            // Keep the access token in the same context used by authenticated pages.
             login(result.token, result.user);
             navigate("/dashboard");
 
