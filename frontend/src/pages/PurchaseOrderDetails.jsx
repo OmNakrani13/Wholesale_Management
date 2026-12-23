@@ -37,9 +37,7 @@ const COLUMNS = [
 
     "Product Name",
     "Ordered",
-    "Received",
-    "Defective",
-    "Remaining",
+    "GST (%)",
 
 ];
 
@@ -50,6 +48,7 @@ const RECEIVE_COLUMNS = [
     "Defective Qty",
     "Purchase Price",
     "Discount (%)",
+    "Line Total",
 
 ];
 
@@ -790,7 +789,7 @@ export default function PurchaseOrderDetails() {
 
                                 ))}
 
-                                {isOpen && RECEIVE_COLUMNS.map((column) => (
+                                {isOpen ? RECEIVE_COLUMNS.map((column) => (
 
                                     <th
                                         key={column}
@@ -801,7 +800,13 @@ export default function PurchaseOrderDetails() {
 
                                     </th>
 
-                                ))}
+                                )) : (
+
+                                    <th className="px-3 py-3 text-right font-semibold text-gray-600">
+                                        Line Total
+                                    </th>
+
+                                )}
 
                             </tr>
 
@@ -848,11 +853,18 @@ export default function PurchaseOrderDetails() {
 
                                         <td className="px-3 py-4 text-right">{item.ordered_qty}</td>
 
-                                        <td className="px-3 py-4 text-right">{item.received_qty}</td>
+                                        <td className="px-3 py-4 text-right text-gray-600">
+                                            {Number(item.gst_rate ?? item.product?.gst_rate ?? 0)}%
+                                        </td>
 
-                                        <td className="px-3 py-4 text-right">{item.damaged_qty || 0}</td>
-
-                                        <td className="px-3 py-4 text-right font-medium text-gray-900">{item.remaining_qty}</td>
+                                        {!isOpen && (
+                                            <td className="px-3 py-4 text-right font-medium text-gray-900">
+                                                {formatCurrency(
+                                                    Number(item.received_qty ?? item.ordered_qty ?? 0) *
+                                                    Number(item.unit_price ?? 0)
+                                                )}
+                                            </td>
+                                        )}
 
                                         {isOpen && (
 
@@ -955,6 +967,16 @@ export default function PurchaseOrderDetails() {
 
                                                 </td>
 
+                                                <td className="px-3 py-4 text-right font-medium text-gray-900">
+                                                    {canReceive
+                                                        ? formatCurrency(
+                                                            Number(value.quantity || 0) *
+                                                            Number(value.price || 0) *
+                                                            (1 - Number(value.discount || 0) / 100)
+                                                        )
+                                                        : "—"}
+                                                </td>
+
                                             </>
 
                                         )}
@@ -975,6 +997,63 @@ export default function PurchaseOrderDetails() {
 
 
             {/* Receipt Summary */}
+
+            {!isOpen && (() => {
+                const receivedSummary = (po.items || []).reduce(
+                    (acc, item) => {
+                        const qty = Number(item.received_qty ?? item.ordered_qty ?? 0);
+                        const price = Number(item.unit_price ?? 0);
+                        const gstRate = Number(item.gst_rate ?? item.product?.gst_rate ?? 0);
+                        const base = qty * price;
+                        const gst = (base * gstRate) / 100;
+                        return {
+                            subtotal: acc.subtotal + base,
+                            gst: acc.gst + gst,
+                        };
+                    },
+                    { subtotal: 0, gst: 0 }
+                );
+                const discount = Number(po.discount ?? 0);
+                const taxableAmount = Math.max(0, receivedSummary.subtotal - discount);
+                const discountRatio = receivedSummary.subtotal > 0 ? taxableAmount / receivedSummary.subtotal : 0;
+                const totalGst = receivedSummary.gst * discountRatio;
+                const igst = po.is_inter_state ? totalGst : 0;
+                const cgst = po.is_inter_state ? 0 : totalGst / 2;
+                const sgst = po.is_inter_state ? 0 : totalGst / 2;
+                const grandTotal = taxableAmount + totalGst;
+
+                return (
+                    <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+                        <section className="rounded-xl border border-gray-200 bg-white shadow-sm xl:col-start-3">
+                            <div className="border-b border-gray-200 px-5 py-4">
+                                <h2 className="font-semibold text-gray-900">
+                                    Order Summary
+                                </h2>
+                            </div>
+                            <div className="space-y-4 p-5">
+                                <SummaryRow label="Subtotal" value={formatCurrency(receivedSummary.subtotal)} />
+                                <SummaryRow label="Discount" value={formatCurrency(discount)} />
+                                <div className="border-t border-gray-100" />
+                                <SummaryRow label="Taxable Amount" value={formatCurrency(taxableAmount)} />
+                                {po.is_inter_state ? (
+                                    <SummaryRow label="IGST" value={formatCurrency(igst)} />
+                                ) : (
+                                    <>
+                                        <SummaryRow label="CGST" value={formatCurrency(cgst)} />
+                                        <SummaryRow label="SGST" value={formatCurrency(sgst)} />
+                                    </>
+                                )}
+                                <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-4">
+                                    <span className="font-semibold text-gray-900">Total (with GST)</span>
+                                    <span className="text-xl font-bold text-gray-900">
+                                        {formatCurrency(grandTotal)}
+                                    </span>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                );
+            })()}
 
             {isOpen && (
 

@@ -194,7 +194,10 @@ export default function PurchaseInvoiceReports() {
         ? []
         : invoices.filter((invoice) =>
             (vendorFilter === "All" || String(invoice.vendor?.id) === vendorFilter) &&
-            String(invoice.invoice_number ?? "").toLowerCase().includes(query)
+            (
+                String(invoice.invoice_number ?? "").toLowerCase().includes(query) ||
+                String(invoice.purchase_order?.po_number ?? "").toLowerCase().includes(query)
+            )
         );
 
     const statistics = [
@@ -340,7 +343,7 @@ export default function PurchaseInvoiceReports() {
                             <input
                                 type="search"
                                 value={search}
-                                placeholder="Search by invoice number"
+                                placeholder="Search by invoice or PO number"
                                 onChange={(e) => setSearch(e.target.value)}
                                 className={INPUT_CLASS}
                             />

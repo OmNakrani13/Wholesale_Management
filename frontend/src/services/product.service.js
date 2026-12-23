@@ -62,6 +62,7 @@ export const getAllProducts = async (signal) => {
         }
 
         products.push(...result.products);
+        console.log(...result.products);
 
         totalPages = result.pagination?.totalPages || 1;
 

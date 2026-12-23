@@ -1,65 +1,117 @@
-import { Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Plus, Search, Trash2 } from "lucide-react";
 
 import { EMPTY_ITEM } from "../../utils/purchaseOrder.utils";
 
 
+// ========================================
+// Constants
+// ========================================
+
 const INPUT_CLASS =
     "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600 disabled:bg-gray-100";
 
+const READONLY_CLASS =
+    "w-full cursor-not-allowed rounded-lg border border-gray-200 bg-gray-100 px-3 py-2 text-right text-sm text-gray-600 outline-none";
 
 const COLUMNS = [
-
     "Select Product",
     "Quantity",
+    "GST (%)",
+    "MRP (₹)",
+    "Purchase Price (₹)",
+    "Line Total (₹)",
     "Remove Item",
-
 ];
 
+
+// ========================================
+// Purchase Order Items
+// ========================================
 
 export default function PurchaseOrderItems({
 
     fields,
-
-    items,
-
+    items = [],
     register,
-
     append,
-
     remove,
-
-    errors,
-
-    products,
-
-    loading,
-
-    disabled,
+    errors = {},
+    products = [],
+    loading = false,
+    disabled = false,
 
 }) {
+
+    const [productSearch, setProductSearch] = useState("");
+
+    const formatCurrency = (val) =>
+        `₹${Number(val || 0).toLocaleString("en-IN", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        })}`;
+
+    const totals = items.reduce(
+        (acc, item) => {
+            const product = products.find(
+                (p) => String(p.id) === String(item?.product_id)
+            );
+            const qty = Number(item?.quantity || 0);
+            const price = Number(product?.purchase_price || 0);
+            const gstRate = Number(product?.gst_rate || 0);
+            const base = qty * price;
+            const gst = (base * gstRate) / 100;
+            return {
+                subtotal: acc.subtotal + base,
+                gst: acc.gst + gst,
+                grandTotal: acc.grandTotal + base + gst,
+            };
+        },
+        { subtotal: 0, gst: 0, grandTotal: 0 }
+    );
+
+    const normalizedSearch = productSearch.trim().toLowerCase();
 
     return (
 
         <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
 
-            {/* Card Header */}
+            {/* ========================================
+                Card Header
+            ======================================== */}
 
-            <div className="border-b border-gray-200 px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 py-4">
 
                 <h2 className="font-semibold text-gray-900">
-
                     Products
-
                 </h2>
+
+                <div className="relative w-full sm:w-72">
+                    <Search
+                        size={16}
+                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                    />
+                    <input
+                        type="text"
+                        value={productSearch}
+                        onChange={(e) => setProductSearch(e.target.value)}
+                        placeholder="Search product by name or SKU..."
+                        className="w-full rounded-lg border border-gray-300 bg-white py-1.5 pl-9 pr-3 text-sm outline-none focus:border-blue-600"
+                    />
+                </div>
 
             </div>
 
 
-            {/* Product Table */}
+            {/* ========================================
+                Product Table
+            ======================================== */}
 
             <div className="overflow-x-auto">
 
                 <table className="w-full text-left text-sm">
+
+                    {/* Table Header */}
 
                     <thead className="border-b border-gray-200 bg-gray-50">
 
@@ -70,11 +122,11 @@ export default function PurchaseOrderItems({
                                 <th
                                     key={column}
                                     className={`whitespace-nowrap px-4 py-3 font-semibold text-gray-600 ${
-                                        index === 1
-                                            ? "text-right"
-                                            : index === 2
-                                                ? "w-24 text-center"
-                                                : ""
+                                        index === 0
+                                            ? "text-left"
+                                            : index === 6
+                                                ? "text-center"
+                                                : "text-right"
                                     }`}
                                 >
 
@@ -89,6 +141,10 @@ export default function PurchaseOrderItems({
                     </thead>
 
 
+                    {/* ========================================
+                        Table Body
+                    ======================================== */}
+
                     <tbody className="divide-y divide-gray-100">
 
                         {loading ? (
@@ -96,7 +152,7 @@ export default function PurchaseOrderItems({
                             <tr>
 
                                 <td
-                                    colSpan={3}
+                                    colSpan={COLUMNS.length}
                                     className="p-10 text-center text-gray-500"
                                 >
 
@@ -111,11 +167,26 @@ export default function PurchaseOrderItems({
                             <tr>
 
                                 <td
-                                    colSpan={3}
+                                    colSpan={COLUMNS.length}
                                     className="p-10 text-center text-gray-500"
                                 >
 
                                     No active products found.
+
+                                </td>
+
+                            </tr>
+
+                        ) : fields.length === 0 ? (
+
+                            <tr>
+
+                                <td
+                                    colSpan={COLUMNS.length}
+                                    className="p-10 text-center text-gray-500"
+                                >
+
+                                    No products added.
 
                                 </td>
 
@@ -129,6 +200,17 @@ export default function PurchaseOrderItems({
                                     errors.items?.[index];
 
 
+                                // ========================================
+                                // Find Selected Product
+                                // ========================================
+
+                                const selectedProduct = products.find(
+                                    (product) =>
+                                        String(product.id) ===
+                                        String(items[index]?.product_id)
+                                );
+
+
                                 return (
 
                                     <tr
@@ -136,7 +218,9 @@ export default function PurchaseOrderItems({
                                         className="align-top"
                                     >
 
-                                        {/* Product Selection */}
+                                        {/* ========================================
+                                            Product Selection
+                                        ======================================== */}
 
                                         <td className="min-w-[260px] px-4 py-4">
 
@@ -156,7 +240,18 @@ export default function PurchaseOrderItems({
                                                 </option>
 
 
-                                                {products.map((product) => {
+                                                {products
+                                                    .filter((product) => {
+                                                        if (!normalizedSearch) return true;
+                                                        if (String(product.id) === String(items[index]?.product_id)) {
+                                                            return true;
+                                                        }
+                                                        return (
+                                                            product.name?.toLowerCase().includes(normalizedSearch) ||
+                                                            product.sku?.toLowerCase().includes(normalizedSearch)
+                                                        );
+                                                    })
+                                                    .map((product) => {
 
                                                     const alreadySelected =
                                                         items.some(
@@ -166,7 +261,6 @@ export default function PurchaseOrderItems({
                                                                 otherIndex !== index &&
 
                                                                 String(other.product_id) ===
-
                                                                 String(product.id)
 
                                                         );
@@ -206,7 +300,9 @@ export default function PurchaseOrderItems({
                                         </td>
 
 
-                                        {/* Quantity */}
+                                        {/* ========================================
+                                            Quantity
+                                        ======================================== */}
 
                                         <td className="w-40 min-w-[130px] px-4 py-4">
 
@@ -236,7 +332,84 @@ export default function PurchaseOrderItems({
                                         </td>
 
 
-                                        {/* Remove Product */}
+                                        {/* ========================================
+                                            GST - Read Only
+                                        ======================================== */}
+
+                                        <td className="w-28 min-w-[100px] px-4 py-4">
+
+                                            <input
+                                                type="text"
+                                                aria-label={`GST ${index + 1}`}
+                                                value={
+                                                    selectedProduct?.gst_rate ?? ""
+                                                }
+                                                placeholder="—"
+                                                readOnly
+                                                className={READONLY_CLASS}
+                                            />
+
+                                        </td>
+
+
+                                        {/* ========================================
+                                            MRP - Read Only
+                                        ======================================== */}
+
+                                        <td className="w-40 min-w-[130px] px-4 py-4">
+
+                                            <input
+                                                type="text"
+                                                aria-label={`MRP ${index + 1}`}
+                                                value={
+                                                    selectedProduct?.mrp ?? ""
+                                                }
+                                                placeholder="—"
+                                                readOnly
+                                                className={READONLY_CLASS}
+                                            />
+
+                                        </td>
+
+
+                                        {/* ========================================
+                                            Purchase Price - Read Only
+                                        ======================================== */}
+
+                                        <td className="w-40 min-w-[150px] px-4 py-4">
+
+                                            <input
+                                                type="text"
+                                                aria-label={`Purchase Price ${index + 1}`}
+                                                value={
+                                                    selectedProduct?.purchase_price ?? ""
+                                                }
+                                                placeholder="—"
+                                                readOnly
+                                                disabled
+                                                className={READONLY_CLASS}
+                                            />
+
+                                        </td>
+
+
+                                        {/* ========================================
+                                            Line Total (Subtotal)
+                                        ======================================== */}
+
+                                        <td className="w-40 min-w-[140px] px-4 py-4 text-right font-medium text-gray-900">
+                                            {(() => {
+                                                const qty = Number(items[index]?.quantity || 0);
+                                                const price = Number(selectedProduct?.purchase_price || 0);
+                                                const lineTotal = qty * price;
+                                                return selectedProduct ? formatCurrency(lineTotal) : "—";
+                                            })()}
+                                        </td>
+
+
+                                        {/* ========================================
+                                            Remove Product
+                                        ======================================== */}
 
                                         <td className="px-4 py-4 text-center">
 
@@ -246,7 +419,7 @@ export default function PurchaseOrderItems({
                                                 aria-label={`Remove item ${index + 1}`}
                                                 disabled={disabled}
                                                 onClick={() => remove(index)}
-                                                className="cursor-pointer rounded-md p-2 text-red-600 hover:bg-red-50 disabled:opacity-40"
+                                                className="cursor-pointer rounded-md p-2 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                                             >
 
                                                 <Trash2 size={17} />
@@ -269,8 +442,18 @@ export default function PurchaseOrderItems({
 
             </div>
 
+            {/* Totals Summary */}
+            <div className="flex flex-col items-end gap-1.5 border-t border-gray-200 bg-gray-50 px-5 py-4 text-sm">
+                <div className="flex w-full max-w-xs justify-between text-base font-semibold text-gray-900">
+                    <span>Total (Subtotal)</span>
+                    <span>{formatCurrency(totals.subtotal)}</span>
+                </div>
+            </div>
 
-            {/* Add Product Button */}
+
+            {/* ========================================
+                Add Product Button
+            ======================================== */}
 
             <div className="border-t border-gray-200 px-4 py-4">
 
@@ -292,6 +475,8 @@ export default function PurchaseOrderItems({
 
                 </button>
 
+
+                {/* Items Validation Error */}
 
                 {(errors.items?.root?.message ||
                     errors.items?.message) && (

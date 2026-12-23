@@ -53,9 +53,11 @@ export function InvoiceHead({ business, title, meta }) {
 
                         <br />
 
-                        {[business?.phone && `Phone ${business.phone}`, business?.email]
-                            .filter(Boolean)
-                            .join(" · ")}
+                        {[business?.phone && `Phone - ${business.phone}`]}
+
+                        <br/>
+
+                        {[business?.email && `Email - ${business.email}`]}
 
                         {business?.gst_number && (
 
