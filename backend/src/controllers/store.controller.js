@@ -33,7 +33,7 @@ const getWholesaler = async (userId) => {
             "Authorized wholesale business required"
         );
 
-        error.status = 403;
+        error.status = 403; 
 
         throw error;
 
@@ -71,10 +71,6 @@ const getStoreId = (id) => {
 };
 
 
-// ========================================
-// Helper: Format Store Response
-// ========================================
-
 const formatStore = (store, totals) => ({
 
     ...store,
@@ -84,11 +80,6 @@ const formatStore = (store, totals) => ({
     total_sales: totals?.get(store.id)?.total_sales ?? 0,
 
 });
-
-
-// ========================================
-// Helper: Orders and Sales of Stores
-// ========================================
 
 // total_sales = delivered qty at order prices - discount share + GST
 // no storeIds -> every store

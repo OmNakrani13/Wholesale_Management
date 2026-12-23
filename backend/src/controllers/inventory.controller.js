@@ -58,7 +58,6 @@ export const getInventorySummary = async (req, res) => {
       if (current_stock === 0) {
         out_of_stock_products += 1;
       } else if (current_stock < product.min_stock) {
-        // equal to min stock is still ok
         low_stock_products += 1;
       }
     }
@@ -187,7 +186,6 @@ export const adjustStock = async (req, res) => {
       });
     }
 
-    // stock the page showed, to catch changes made meanwhile
     const expectedStock =
       expected_stock === undefined || expected_stock === null
         ? null
@@ -224,7 +222,6 @@ export const adjustStock = async (req, res) => {
     }
 
     const movement = await prisma.$transaction(async (tx) => {
-      // wait for deliveries touching the same batches
       await lockProducts(tx, [productId]);
 
       const batches = await tx.inventoryBatch.findMany({
@@ -235,7 +232,6 @@ export const adjustStock = async (req, res) => {
       const previousStock = batches.reduce((sum, b) => sum + b.quantity, 0);
       const delta = targetStock - previousStock;
 
-      // stock changed since the page loaded
       if (expectedStock !== null && expectedStock !== previousStock) {
         throw createError(
           409,
@@ -250,7 +246,6 @@ export const adjustStock = async (req, res) => {
       const reasonText = String(reason).trim();
 
       if (delta < 0) {
-        // oldest batch first (FIFO)
         await takeStockFIFO(tx, {
           wholesalerId,
           productId,
@@ -272,7 +267,6 @@ export const adjustStock = async (req, res) => {
         };
       }
 
-      // added stock is valued at cost: price sent, else purchase price
       let cost = costPrice;
 
       if (cost === null && Number(product.purchase_price) > 0) {

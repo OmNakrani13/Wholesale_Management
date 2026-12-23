@@ -38,17 +38,12 @@ const sumTotals = (invoices) =>
   );
 
 
-// ========================================
-// 1. Dashboard
-// GET /api/dashboard?tz=-330
-// ========================================
-
 export const getDashboard = async (req, res) => {
   try {
     const wholesalerId = req.user.userId;
     const offset = getTimezoneOffset(req.query.tz);
 
-    // shift to the user's time zone, then read UTC parts as local
+
     const toLocal = (date) => new Date(date.getTime() - offset * 60 * 1000);
 
     const today = toLocal(new Date());
@@ -56,7 +51,7 @@ export const getDashboard = async (req, res) => {
     const month = today.getUTCMonth();
     const yearStart = new Date(Date.UTC(year, 0, 1) + offset * 60 * 1000);
 
-    // one round trip, stays under 10 pool connections for the sales call
+
     const [
       products,
       vendors,
@@ -76,7 +71,6 @@ export const getDashboard = async (req, res) => {
           name: true,
           min_stock: true,
           status: true,
-          // batches with stock, same query
           inventory_batches: {
             where: { quantity: { gt: 0 } },
             select: { quantity: true, unit_price: true },
@@ -120,7 +114,6 @@ export const getDashboard = async (req, res) => {
 
     const vendorNames = new Map(vendors.map((v) => [v.id, v.vendor_name]));
 
-    // stock = batches with quantity left
     const batches = products.flatMap((product) => product.inventory_batches);
 
     const stock = new Map(
@@ -134,7 +127,6 @@ export const getDashboard = async (req, res) => {
       .filter((product) => product.status === "Active")
       .map(({ status, inventory_batches, ...product }) => product);
 
-    // ---------- Monthly sales and purchases
 
     const byMonth = (invoices) => {
       const totals = Array(12).fill(0);
@@ -159,8 +151,6 @@ export const getDashboard = async (req, res) => {
       const index = MONTHS.indexOf(label);
       return { month: label, sales: sales[index], purchases: purchases[index] };
     });
-
-    // ---------- Low stock
 
     const lowStock = activeProducts
       .map((product) => ({ ...product, stock: stock.get(product.id) || 0 }))

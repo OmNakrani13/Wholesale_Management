@@ -10,10 +10,6 @@ import {
 } from "../utils/reports.js";
 
 
-// ========================================
-// Selects
-// ========================================
-
 const PRODUCT_SELECT = {
   product: {
     select: { id: true, name: true, sku: true, unit: true },
@@ -28,10 +24,6 @@ const BUSINESS_SELECT = {
   gst_number: true,
 };
 
-
-// ========================================
-// Format
-// ========================================
 
 const formatSalesInvoice = (invoice) => ({
   ...invoice,

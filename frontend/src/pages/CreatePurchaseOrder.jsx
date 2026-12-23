@@ -109,6 +109,8 @@ export default function CreatePurchaseOrder() {
 
         control,
 
+        setValue,
+
         handleSubmit,
 
         setError,
@@ -626,6 +628,8 @@ export default function CreatePurchaseOrder() {
                     register={register}
 
                     append={append}
+
+                    setValue={setValue}
 
                     remove={remove}
 

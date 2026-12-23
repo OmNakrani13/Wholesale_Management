@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Plus, Search, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
+import Select from "react-select";
 
 import { EMPTY_ITEM } from "../../utils/purchaseOrder.utils";
 
@@ -26,6 +26,98 @@ const COLUMNS = [
 
 
 // ========================================
+// React Select Styles
+// ========================================
+
+const SELECT_STYLES = {
+
+    control: (base, state) => ({
+        ...base,
+        minHeight: "38px",
+        borderRadius: "8px",
+        fontSize: "14px",
+        backgroundColor: state.isDisabled
+            ? "#f3f4f6"
+            : "#ffffff",
+        borderColor: state.isFocused
+            ? "#2563eb"
+            : "#d1d5db",
+        boxShadow: "none",
+
+        "&:hover": {
+            borderColor: "#2563eb",
+        },
+    }),
+
+    menu: (base) => ({
+        ...base,
+        borderRadius: "8px",
+        overflow: "hidden",
+    }),
+
+    menuPortal: (base) => ({
+        ...base,
+        zIndex: 9999,
+    }),
+
+    option: (base, state) => ({
+        ...base,
+        fontSize: "14px",
+        padding: "10px 12px",
+        cursor: state.isDisabled
+            ? "not-allowed"
+            : "pointer",
+
+        backgroundColor: state.isSelected
+            ? "#2563eb"
+            : state.isFocused
+                ? "#eff6ff"
+                : "#ffffff",
+
+        color: state.isDisabled
+            ? "#9ca3af"
+            : state.isSelected
+                ? "#ffffff"
+                : "#374151",
+
+        "&:active": {
+            backgroundColor: state.isDisabled
+                ? "#ffffff"
+                : "#dbeafe",
+        },
+    }),
+
+    placeholder: (base) => ({
+        ...base,
+        color: "#9ca3af",
+        fontSize: "14px",
+    }),
+
+    singleValue: (base) => ({
+        ...base,
+        color: "#111827",
+        fontSize: "14px",
+    }),
+
+    indicatorSeparator: () => ({
+        display: "none",
+    }),
+
+};
+
+
+// ========================================
+// Currency Formatter
+// ========================================
+
+const formatCurrency = (value) =>
+    `₹${Number(value || 0).toLocaleString("en-IN", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })}`;
+
+
+// ========================================
 // Purchase Order Items
 // ========================================
 
@@ -34,6 +126,7 @@ export default function PurchaseOrderItems({
     fields,
     items = [],
     register,
+    setValue,
     append,
     remove,
     errors = {},
@@ -43,34 +136,58 @@ export default function PurchaseOrderItems({
 
 }) {
 
-    const [productSearch, setProductSearch] = useState("");
+    // ========================================
+    // Product Options
+    // ========================================
 
-    const formatCurrency = (val) =>
-        `₹${Number(val || 0).toLocaleString("en-IN", {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-        })}`;
+    const productOptions = products.map((product) => ({
+        value: String(product.id),
+        label: `${product.name} — ${product.sku}`,
+        product,
+    }));
+
+
+    // ========================================
+    // Calculate Totals
+    // ========================================
 
     const totals = items.reduce(
         (acc, item) => {
+
             const product = products.find(
-                (p) => String(p.id) === String(item?.product_id)
+                (p) =>
+                    String(p.id) ===
+                    String(item?.product_id)
             );
-            const qty = Number(item?.quantity || 0);
-            const price = Number(product?.purchase_price || 0);
-            const gstRate = Number(product?.gst_rate || 0);
-            const base = qty * price;
+
+            const quantity = Number(item?.quantity || 0);
+
+            const price = Number(
+                product?.purchase_price || 0
+            );
+
+            const gstRate = Number(
+                product?.gst_rate || 0
+            );
+
+            const base = quantity * price;
+
             const gst = (base * gstRate) / 100;
+
             return {
                 subtotal: acc.subtotal + base,
                 gst: acc.gst + gst,
                 grandTotal: acc.grandTotal + base + gst,
             };
+
         },
-        { subtotal: 0, gst: 0, grandTotal: 0 }
+        {
+            subtotal: 0,
+            gst: 0,
+            grandTotal: 0,
+        }
     );
 
-    const normalizedSearch = productSearch.trim().toLowerCase();
 
     return (
 
@@ -80,25 +197,15 @@ export default function PurchaseOrderItems({
                 Card Header
             ======================================== */}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 py-4">
+            <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
 
                 <h2 className="font-semibold text-gray-900">
                     Products
                 </h2>
 
-                <div className="relative w-full sm:w-72">
-                    <Search
-                        size={16}
-                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-                    />
-                    <input
-                        type="text"
-                        value={productSearch}
-                        onChange={(e) => setProductSearch(e.target.value)}
-                        placeholder="Search product by name or SKU..."
-                        className="w-full rounded-lg border border-gray-300 bg-white py-1.5 pl-9 pr-3 text-sm outline-none focus:border-blue-600"
-                    />
-                </div>
+                <span className="text-sm text-gray-500">
+                    {items.filter((item) => item?.product_id).length} selected
+                </span>
 
             </div>
 
@@ -111,7 +218,9 @@ export default function PurchaseOrderItems({
 
                 <table className="w-full text-left text-sm">
 
-                    {/* Table Header */}
+                    {/* ========================================
+                        Table Header
+                    ======================================== */}
 
                     <thead className="border-b border-gray-200 bg-gray-50">
 
@@ -129,9 +238,7 @@ export default function PurchaseOrderItems({
                                                 : "text-right"
                                     }`}
                                 >
-
                                     {column}
-
                                 </th>
 
                             ))}
@@ -155,9 +262,7 @@ export default function PurchaseOrderItems({
                                     colSpan={COLUMNS.length}
                                     className="p-10 text-center text-gray-500"
                                 >
-
                                     Loading products...
-
                                 </td>
 
                             </tr>
@@ -170,9 +275,7 @@ export default function PurchaseOrderItems({
                                     colSpan={COLUMNS.length}
                                     className="p-10 text-center text-gray-500"
                                 >
-
                                     No active products found.
-
                                 </td>
 
                             </tr>
@@ -185,9 +288,7 @@ export default function PurchaseOrderItems({
                                     colSpan={COLUMNS.length}
                                     className="p-10 text-center text-gray-500"
                                 >
-
                                     No products added.
-
                                 </td>
 
                             </tr>
@@ -211,6 +312,33 @@ export default function PurchaseOrderItems({
                                 );
 
 
+                                // ========================================
+                                // Find Selected Option
+                                // ========================================
+
+                                const selectedOption = productOptions.find(
+                                    (option) =>
+                                        option.value ===
+                                        String(items[index]?.product_id)
+                                ) || null;
+
+
+                                // ========================================
+                                // Calculate Line Total
+                                // ========================================
+
+                                const quantity = Number(
+                                    items[index]?.quantity || 0
+                                );
+
+                                const purchasePrice = Number(
+                                    selectedProduct?.purchase_price || 0
+                                );
+
+                                const lineTotal =
+                                    quantity * purchasePrice;
+
+
                                 return (
 
                                     <tr
@@ -219,72 +347,126 @@ export default function PurchaseOrderItems({
                                     >
 
                                         {/* ========================================
-                                            Product Selection
+                                            Searchable Product Selection
                                         ======================================== */}
 
-                                        <td className="min-w-[260px] px-4 py-4">
+                                        <td className="min-w-[280px] px-4 py-4">
 
-                                            <select
+                                            <input
+                                                type="hidden"
                                                 {...register(
                                                     `items.${index}.product_id`
                                                 )}
+                                            />
+
+                                            <Select
+
+                                                instanceId={`product-${field.id}`}
+
                                                 aria-label={`Product ${index + 1}`}
-                                                disabled={disabled}
-                                                className={INPUT_CLASS}
-                                            >
 
-                                                <option value="">
+                                                options={productOptions}
 
-                                                    Select a product...
+                                                value={selectedOption}
 
-                                                </option>
+                                                onChange={(option) => {
 
-
-                                                {products
-                                                    .filter((product) => {
-                                                        if (!normalizedSearch) return true;
-                                                        if (String(product.id) === String(items[index]?.product_id)) {
-                                                            return true;
+                                                    setValue(
+                                                        `items.${index}.product_id`,
+                                                        option?.value || "",
+                                                        {
+                                                            shouldValidate: true,
+                                                            shouldDirty: true,
+                                                            shouldTouch: true,
                                                         }
-                                                        return (
-                                                            product.name?.toLowerCase().includes(normalizedSearch) ||
-                                                            product.sku?.toLowerCase().includes(normalizedSearch)
-                                                        );
-                                                    })
-                                                    .map((product) => {
+                                                    );
 
-                                                    const alreadySelected =
-                                                        items.some(
+                                                }}
 
-                                                            (other, otherIndex) =>
+                                                isOptionDisabled={(option) =>
+                                                    items.some(
+                                                        (other, otherIndex) =>
+                                                            otherIndex !== index &&
+                                                            String(other?.product_id) ===
+                                                            option.value
+                                                    )
+                                                }
 
-                                                                otherIndex !== index &&
+                                                filterOption={(option, inputValue) => {
 
-                                                                String(other.product_id) ===
-                                                                String(product.id)
+                                                    const search = inputValue
+                                                        .trim()
+                                                        .toLowerCase();
 
-                                                        );
-
+                                                    const product =
+                                                        option.data.product;
 
                                                     return (
+                                                        String(product.name ?? "")
+                                                            .toLowerCase()
+                                                            .includes(search) ||
 
-                                                        <option
-                                                            key={product.id}
-                                                            value={String(product.id)}
-                                                            disabled={alreadySelected}
-                                                        >
+                                                        String(product.sku ?? "")
+                                                            .toLowerCase()
+                                                            .includes(search)
+                                                    );
 
+                                                }}
+
+                                                formatOptionLabel={(
+                                                    { product },
+                                                    { context }
+                                                ) => (
+
+                                                    context === "menu" ? (
+
+                                                        <div className="flex flex-col gap-1">
+
+                                                            <span className="font-medium">
+                                                                {product.name}
+                                                            </span>
+
+                                                            <span className="text-xs opacity-70">
+                                                                SKU: {product.sku}
+                                                            </span>
+
+                                                        </div>
+
+                                                    ) : (
+
+                                                        <span>
                                                             {product.name}
                                                             {" — "}
                                                             {product.sku}
+                                                        </span>
 
-                                                        </option>
+                                                    )
 
-                                                    );
+                                                )}
 
-                                                })}
+                                                isSearchable
 
-                                            </select>
+                                                isClearable
+
+                                                isDisabled={disabled || loading}
+
+                                                placeholder="Search or select product..."
+
+                                                noOptionsMessage={() =>
+                                                    "No products found"
+                                                }
+
+                                                menuPortalTarget={document.body}
+
+                                                menuPosition="fixed"
+
+                                                menuPlacement="auto"
+
+                                                maxMenuHeight={260}
+
+                                                styles={SELECT_STYLES}
+
+                                            />
 
 
                                             {itemErrors?.product_id && (
@@ -386,7 +568,6 @@ export default function PurchaseOrderItems({
                                                 }
                                                 placeholder="—"
                                                 readOnly
-                                                disabled
                                                 className={READONLY_CLASS}
                                             />
 
@@ -394,16 +575,15 @@ export default function PurchaseOrderItems({
 
 
                                         {/* ========================================
-                                            Line Total (Subtotal)
+                                            Line Total
                                         ======================================== */}
 
                                         <td className="w-40 min-w-[140px] px-4 py-4 text-right font-medium text-gray-900">
-                                            {(() => {
-                                                const qty = Number(items[index]?.quantity || 0);
-                                                const price = Number(selectedProduct?.purchase_price || 0);
-                                                const lineTotal = qty * price;
-                                                return selectedProduct ? formatCurrency(lineTotal) : "—";
-                                            })()}
+
+                                            {selectedProduct
+                                                ? formatCurrency(lineTotal)
+                                                : "—"}
+
                                         </td>
 
 
@@ -442,12 +622,25 @@ export default function PurchaseOrderItems({
 
             </div>
 
-            {/* Totals Summary */}
+
+            {/* ========================================
+                Totals Summary
+            ======================================== */}
+
             <div className="flex flex-col items-end gap-1.5 border-t border-gray-200 bg-gray-50 px-5 py-4 text-sm">
+
                 <div className="flex w-full max-w-xs justify-between text-base font-semibold text-gray-900">
-                    <span>Total (Subtotal)</span>
-                    <span>{formatCurrency(totals.subtotal)}</span>
+
+                    <span>
+                        Total (Subtotal)
+                    </span>
+
+                    <span>
+                        {formatCurrency(totals.subtotal)}
+                    </span>
+
                 </div>
+
             </div>
 
 
@@ -476,7 +669,9 @@ export default function PurchaseOrderItems({
                 </button>
 
 
-                {/* Items Validation Error */}
+                {/* ========================================
+                    Items Validation Error
+                ======================================== */}
 
                 {(errors.items?.root?.message ||
                     errors.items?.message) && (

@@ -23,8 +23,6 @@ export const purchaseOrderSchema = z.object({
 
 }).superRefine((data, ctx) => {
 
-    // Prevent duplicate products
-
     const selectedProducts = new Set();
 
     data.items.forEach((item, index) => {

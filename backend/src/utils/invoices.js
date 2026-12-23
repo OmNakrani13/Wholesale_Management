@@ -5,18 +5,11 @@ import {
 } from "./orderTotals.js";
 
 
-// ========================================
-// Invoice Numbers
-// ========================================
-
-// advisory lock key per invoice series
 const SERIES = {
   SINV: 1,
   PINV: 2,
 };
 
-// next number of the year, e.g. SINV-2026-0001
-// lock so two deliveries at once can't get the same number
 const nextInvoiceNumber = async (tx, delegate, wholesalerId, prefix, date) => {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(${wholesalerId}::int, ${SERIES[prefix]}::int)`;
 
@@ -32,12 +25,6 @@ const nextInvoiceNumber = async (tx, delegate, wholesalerId, prefix, date) => {
   return `${start}${String(count + 1).padStart(4, "0")}`;
 };
 
-
-// ========================================
-// Discount Share
-// ========================================
-
-// invoice gets its share of the order discount, the last one takes the rest
 const discountShare = ({ orderDiscount, orderSubtotal, invoiceSubtotal, earlier }) => {
   const share =
     earlier === null

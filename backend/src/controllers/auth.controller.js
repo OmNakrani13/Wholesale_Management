@@ -186,10 +186,6 @@ export const login = async (req, res) => {
 };
 
 
-// ===============================
-// GET CURRENT USER
-// ===============================
-
 export const getMe = async (req, res) => {
   try {
 
@@ -223,15 +219,9 @@ export const getMe = async (req, res) => {
 };
 
 
-// ===============================
-// REFRESH ACCESS TOKEN
-// ===============================
-
-// rotation: each refresh token works only once
 export const refresh = async (req, res) => {
   try {
 
-    // user comes with the token, saves a round trip
     const result = await rotateRefreshToken(
       req.cookies?.[REFRESH_COOKIE],
       wholesalerSelect
@@ -276,10 +266,6 @@ export const refresh = async (req, res) => {
   }
 };
 
-
-// ===============================
-// LOGOUT
-// ===============================
 
 export const logout = async (req, res) => {
   try {

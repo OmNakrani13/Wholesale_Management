@@ -154,10 +154,6 @@ export const changePassword = async (req, res) => {
         } = req.body;
 
 
-        // ========================================
-        // Get User Password
-        // ========================================
-
         const user = await prisma.wholesaler.findUnique({
 
             where: {
@@ -228,10 +224,6 @@ export const changePassword = async (req, res) => {
         }
 
 
-        // ========================================
-        // Prevent Reusing Current Password
-        // ========================================
-
         const isSamePassword = await bcrypt.compare(
 
             new_password,
@@ -264,11 +256,6 @@ export const changePassword = async (req, res) => {
             });
 
         }
-
-
-        // ========================================
-        // Hash New Password
-        // ========================================
 
         const hashedPassword = await bcrypt.hash(
 

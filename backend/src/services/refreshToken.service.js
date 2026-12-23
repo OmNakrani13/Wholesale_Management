@@ -4,11 +4,9 @@ import prisma from "../config/prisma.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// each refresh gets a fresh lifetime, so active users stay logged in
 const SESSION_DAYS = Number(process.env.REFRESH_TOKEN_DAYS || 1);
 const REMEMBER_DAYS = Number(process.env.REFRESH_TOKEN_REMEMBER_DAYS || 30);
 
-// a just-replaced token from another tab or a reload is a race, not theft
 const REUSE_GRACE_MS = 30 * 1000;
 
 const hashToken = (token) =>
@@ -29,7 +27,6 @@ const createRefreshToken = async (db, userId, { familyId, rememberMe }) => {
     },
   });
 
-  // raw token only goes in the cookie, DB keeps the hash
   return { token, record };
 };
 
@@ -39,7 +36,6 @@ const revokeFamily = (familyId) =>
     data: { revoked_at: new Date() },
   });
 
-// replaced a moment ago and the session is still alive
 const isRecentRotation = async (record, now) => {
   if (!record.replaced_by_id || now - record.revoked_at > REUSE_GRACE_MS) {
     return false;
@@ -56,7 +52,6 @@ const isRecentRotation = async (record, now) => {
   return active > 0;
 };
 
-// lost the race, give this request its own token for the same session
 const continueSession = async (record, user) => ({
   status: "concurrent",
   userId: record.wholesaler_id,
@@ -68,13 +63,9 @@ const continueSession = async (record, user) => ({
 });
 
 
-// ===============================
-// NEW SESSION (login / register)
-// ===============================
 
 export const issueRefreshToken = async (userId, rememberMe = false) => {
   const [, created] = await Promise.all([
-    // clean up this user's expired tokens
     prisma.refreshToken.deleteMany({
       where: { wholesaler_id: userId, expires_at: { lt: new Date() } },
     }),
@@ -87,13 +78,6 @@ export const issueRefreshToken = async (userId, rememberMe = false) => {
   return created;
 };
 
-
-// ===============================
-// ROTATION (POST /refresh)
-// ===============================
-
-// status: rotated | concurrent (lost a race) | reused | invalid | expired
-// reused = old token came back while the session is live, maybe stolen
 export const rotateRefreshToken = async (token, userSelect = { id: true }) => {
   if (!token) return { status: "invalid" };
 
@@ -111,7 +95,6 @@ export const rotateRefreshToken = async (token, userSelect = { id: true }) => {
   if (current.revoked_at) {
     if (await isRecentRotation(current, now)) return continueSession(current, user);
 
-    // session still has a live token -> this old one is being reused
     const { count } = await revokeFamily(current.family_id);
 
     return count > 0
@@ -121,7 +104,6 @@ export const rotateRefreshToken = async (token, userSelect = { id: true }) => {
 
   if (current.expires_at <= now) return { status: "expired" };
 
-  // conditional update, only one of two parallel requests can win
   const next = await createRefreshToken(prisma, current.wholesaler_id, {
     familyId: current.family_id,
     rememberMe: current.remember_me,
@@ -136,7 +118,6 @@ export const rotateRefreshToken = async (token, userSelect = { id: true }) => {
     return { status: "rotated", userId: current.wholesaler_id, user, ...next };
   }
 
-  // lost the race, fine if the winner was a refresh and not a logout
   const [, latest] = await Promise.all([
     prisma.refreshToken.delete({ where: { id: next.record.id } }),
     prisma.refreshToken.findUnique({ where: { id: current.id } }),
@@ -147,12 +128,6 @@ export const rotateRefreshToken = async (token, userSelect = { id: true }) => {
     : { status: "invalid" };
 };
 
-
-// ===============================
-// LOGOUT
-// ===============================
-
-// revokes the whole session (token family)
 export const revokeRefreshToken = async (token) => {
   if (!token) return;
 

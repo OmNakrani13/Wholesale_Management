@@ -178,7 +178,6 @@ export const getPurchaseOrderById = async (req, res) => {
     const wholesalerId = req.user.userId;
     const id = getId(req.params.id);
 
-    // one round trip, vendors and stock are read for the whole business
     const [po, vendorMap, ourGst, stock] = await Promise.all([
       prisma.purchaseOrder.findFirst({
         where: { id, wholesaler_id: wholesalerId },
@@ -207,7 +206,6 @@ export const getPurchaseOrderById = async (req, res) => {
       available_stock: stock.get(item.product_id) || 0,
     }));
 
-    // vendor in another state -> IGST (receive form uses it too)
     formatted.is_inter_state = isInterState(ourGst, formatted.vendor?.gst_number);
 
     formatted.totals = calculateOrderTotals(
@@ -229,11 +227,9 @@ export const getPurchaseOrderById = async (req, res) => {
   }
 };
 
-// today's date in India for a DATE column
 const todayInIndia = () =>
   new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())}T00:00:00Z`);
 
-// price is only an estimate here, the real one is entered at receiving
 export const createPurchaseOrder = async (req, res) => {
   try {
     const wholesalerId = req.user.userId;
