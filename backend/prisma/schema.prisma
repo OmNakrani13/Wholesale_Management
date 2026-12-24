@@ -249,6 +249,7 @@ model PurchaseOrderItem {
 
 enum StoreOrderStatus {
   Pending
+  Awaiting_Stock     @map("Awaiting Stock")
   Partially_Delivered @map("Partially Delivered")
   Delivered
   Partially_Closed    @map("Partially Closed")

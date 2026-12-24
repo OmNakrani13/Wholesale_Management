@@ -31,7 +31,7 @@ export const OPEN_STORE_ORDER_STATUSES = [
 
 
 export const ORDER_STATUS_CLASSES = {
-
+    "Awaiting Stock": "bg-gray-100 text-gray-600",
     Pending: "bg-yellow-100 text-yellow-700",
     "Partially Delivered": "bg-orange-100 text-orange-700",
     "Partially Received": "bg-orange-100 text-orange-700",

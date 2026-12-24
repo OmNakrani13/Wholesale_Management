@@ -1,8 +1,4 @@
-import {
-    useEffect,
-    useRef,
-    useState,
-} from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
     Link,
@@ -30,30 +26,54 @@ import {
 
 import CancelPurchaseOrderModal from "../components/purchaseOrders/CancelPurchaseOrderModal";
 
+// ========================================
+// Constants
+// ========================================
 
 const OPEN_STATUSES = ["Pending", "Partially Received"];
 
-const COLUMNS = [
-
+const RECEIVE_COLUMNS = [
     "Product Name",
-    "Ordered",
+    "Ordered Qty",
+    "Receiving Qty",
+    "Defective Qty",
+    "MRP",
+    "Purchase Price",
+    "Discount (%)",
+    "Taxable Amount",
     "GST (%)",
-
+    "Tax Amount",
+    "Total",
 ];
 
-// extra inputs while items can still be received
-const RECEIVE_COLUMNS = [
+const RECEIVED_COLUMNS = [
+    "Product Name",
+    "Ordered Qty",
+    "Received Qty",
+    "MRP",
+    "Purchase Price",
+    "Discount (%)",
+    "Taxable Amount",
+    "GST (%)",
+    "Tax Amount",
+    "Total",
+];
 
+const EDITABLE_COLUMNS = [
     "Receiving Qty",
     "Defective Qty",
     "Purchase Price",
     "Discount (%)",
-    "Line Total",
-
 ];
 
 const INPUT_CLASS =
-    "rounded-lg border bg-white px-2.5 py-2 text-right text-sm outline-none focus:border-blue-600 disabled:bg-gray-100";
+    "h-10 rounded-lg border bg-white px-2.5 text-right text-sm outline-none focus:border-blue-600 disabled:bg-gray-100";
+
+const CELL_CLASS =
+    "whitespace-nowrap px-3 py-3 text-right align-middle tabular-nums";
+
+const RECEIVE_CELL_CLASS =
+    `${CELL_CLASS} bg-blue-50/40`;
 
 const WHOLE_NUMBER = /^\d{1,7}$/;
 
@@ -61,16 +81,61 @@ const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
 
 const PERCENT = /^\d{1,3}(\.\d{1,2})?$/;
 
-const units = (value) => value.toLocaleString("en-IN");
+// ========================================
+// Utility Functions
+// ========================================
 
+const units = (value) =>
+    Number(value).toLocaleString("en-IN");
+
+const roundMoney = (value) =>
+    Math.round((value + Number.EPSILON) * 100) / 100;
+
+const getGstRate = (item) =>
+    Number(item.gst_rate ?? item.product?.gst_rate ?? 0);
+
+// ========================================
+// Calculate Product Amounts
+// ========================================
+
+const calculateLineAmounts = (
+    quantity,
+    price,
+    discount,
+    gstRate
+) => {
+
+    const taxableAmount = roundMoney(
+        quantity * price * (1 - discount / 100)
+    );
+
+    const taxAmount = roundMoney(
+        taxableAmount * gstRate / 100
+    );
+
+    const totalAmount = roundMoney(
+        taxableAmount + taxAmount
+    );
+
+    return {
+        taxableAmount,
+        taxAmount,
+        totalAmount,
+    };
+};
+
+// ========================================
+// Status Badge
+// ========================================
 
 function StatusBadge({ status }) {
 
     return (
 
         <span
-            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
-                ORDER_STATUS_CLASSES[status] || "bg-gray-100 text-gray-600"
+            className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${
+                ORDER_STATUS_CLASSES[status] ||
+                "bg-gray-100 text-gray-600"
             }`}
         >
 
@@ -79,17 +144,19 @@ function StatusBadge({ status }) {
         </span>
 
     );
-
 }
 
+// ========================================
+// Information Column
+// ========================================
 
 function InfoColumn({ title, children }) {
 
     return (
 
-        <div className="space-y-1 text-sm text-gray-700">
+        <div className="min-w-0 space-y-2 text-sm text-gray-700">
 
-            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500">
 
                 {title}
 
@@ -100,9 +167,11 @@ function InfoColumn({ title, children }) {
         </div>
 
     );
-
 }
 
+// ========================================
+// Summary Row
+// ========================================
 
 function SummaryRow({ label, value }) {
 
@@ -110,123 +179,235 @@ function SummaryRow({ label, value }) {
 
         <div className="flex items-center justify-between gap-4">
 
-            <span className="text-sm text-gray-600">{label}</span>
+            <span className="text-sm text-gray-600">
+                {label}
+            </span>
 
-            <span className="text-sm font-medium text-gray-900">{value}</span>
+            <span className="text-sm font-medium tabular-nums text-gray-900">
+                {value}
+            </span>
 
         </div>
 
     );
-
 }
 
-
 // ========================================
-// Receive Form
-// prefilled with remaining qty, 0 defective, purchase price, 0 discount
+// Initial Receiving Inputs
 // ========================================
 
-const initialInputs = (po) => Object.fromEntries(
+const initialInputs = (po) =>
 
-    (OPEN_STATUSES.includes(po.status) ? po.items : [])
-        .filter((item) => item.remaining_qty > 0)
-        .map((item) => {
+    Object.fromEntries(
 
-            const price = Number(item.product?.purchase_price) > 0
-                ? Number(item.product.purchase_price)
-                : item.unit_price;
+        (OPEN_STATUSES.includes(po.status) ? po.items : [])
 
-            return [item.id, {
-                quantity: String(item.remaining_qty),
-                defective: "0",
-                price: price > 0 ? price.toFixed(2) : "",
-                discount: "0",
-            }];
+            .filter((item) => item.remaining_qty > 0)
 
-        })
+            .map((item) => {
 
-);
+                const productPrice = Number(
+                    item.product?.purchase_price ?? 0
+                );
 
+                const price =
+                    productPrice > 0
+                        ? productPrice
+                        : Number(item.unit_price ?? 0);
 
-// one form row, empty fields count as 0
+                return [
+
+                    item.id,
+
+                    {
+                        quantity: String(item.remaining_qty),
+                        defective: "0",
+                        price: price > 0 ? price.toFixed(2) : "",
+                        discount: "0",
+                    },
+
+                ];
+
+            })
+
+    );
+
+// ========================================
+// Validate Product Inputs
+// ========================================
+
 const readLine = (item, value = {}) => {
 
-    const text = (field) => String(value[field] ?? "").trim();
+    const text = (field) =>
+        String(value[field] ?? "").trim();
 
     const quantityText = text("quantity");
+
     const defectiveText = text("defective");
+
     const priceText = text("price");
+
     const discountText = text("discount");
 
     const errors = {};
 
-    if (quantityText && !WHOLE_NUMBER.test(quantityText)) {
-        errors.quantity = "Receiving quantity must be a whole number.";
+    // Validate receiving quantity
+
+    if (
+        quantityText &&
+        !WHOLE_NUMBER.test(quantityText)
+    ) {
+
+        errors.quantity =
+            "Receiving quantity must be a whole number.";
+
     }
 
-    if (defectiveText && !WHOLE_NUMBER.test(defectiveText)) {
-        errors.defective = "Defective quantity must be a whole number.";
+    // Validate defective quantity
+
+    if (
+        defectiveText &&
+        !WHOLE_NUMBER.test(defectiveText)
+    ) {
+
+        errors.defective =
+            "Defective quantity must be a whole number.";
+
     }
 
-    const quantity = errors.quantity ? 0 : Number(quantityText || 0);
-    const defective = errors.defective ? 0 : Number(defectiveText || 0);
+    const quantity = errors.quantity
+        ? 0
+        : Number(quantityText || 0);
+
+    const defective = errors.defective
+        ? 0
+        : Number(defectiveText || 0);
+
+    // Validate total quantity
 
     if (quantity + defective > item.remaining_qty) {
-        errors.total = `Received and defective together can be at most ${item.remaining_qty}.`;
+
+        errors.total =
+            `Received and defective together can be at most ${item.remaining_qty}.`;
+
     }
 
-    const priceValid = MONEY.test(priceText) && Number(priceText) > 0;
+    // Validate purchase price
+
+    const priceValid =
+        MONEY.test(priceText) &&
+        Number(priceText) > 0;
 
     if (priceText && !priceValid) {
-        errors.price = "Enter a valid purchase price.";
+
+        errors.price =
+            "Enter a valid purchase price.";
+
     } else if (quantity > 0 && !priceText) {
-        errors.price = "Enter the purchase price.";
+
+        errors.price =
+            "Enter the purchase price.";
+
     }
 
-    if (discountText && !(PERCENT.test(discountText) && Number(discountText) <= 100)) {
-        errors.discount = "Discount must be from 0 to 100%.";
+    // Validate discount
+
+    if (
+        discountText &&
+        !(
+            PERCENT.test(discountText) &&
+            Number(discountText) <= 100
+        )
+    ) {
+
+        errors.discount =
+            "Discount must be from 0 to 100%.";
+
     }
 
     return {
+
         item,
+
         quantity,
+
         defective,
-        price: priceValid ? Number(priceText) : null,
-        discount: errors.discount ? 0 : Number(discountText || 0),
+
+        price: priceValid
+            ? Number(priceText)
+            : null,
+
+        discount: errors.discount
+            ? 0
+            : Number(discountText || 0),
+
         errors,
+
     };
 
 };
 
+// ========================================
+// Calculate Receipt Summary
+// ========================================
 
-// whole receipt: lines, live totals and the request payload
 const readReceipt = (po, inputs, discountInput) => {
 
     const lines = OPEN_STATUSES.includes(po.status)
+
         ? po.items
+
             .filter((item) => item.remaining_qty > 0)
-            .map((item) => readLine(item, inputs[item.id]))
+
+            .map((item) =>
+                readLine(item, inputs[item.id])
+            )
+
         : [];
 
-    const entered = lines.filter((line) => line.quantity > 0 || line.defective > 0);
+    const entered = lines.filter(
 
-    // only good units are paid for
-    const paid = lines.filter((line) => line.quantity > 0 && line.price !== null);
+        (line) =>
+            line.quantity > 0 ||
+            line.defective > 0
+
+    );
+
+    // Only accepted products are payable
+
+    const paid = lines.filter(
+
+        (line) =>
+            line.quantity > 0 &&
+            line.price !== null
+
+    );
 
     const discountText = discountInput.trim();
 
-    const discountValid = !discountText || MONEY.test(discountText);
+    const discountValid =
+        !discountText ||
+        MONEY.test(discountText);
+
+    const discount = discountValid
+        ? Number(discountText || 0)
+        : 0;
 
     const summary = calculateStoreOrderSummary(
 
         paid.map((line) => ({
+
             quantity: line.quantity,
+
             unit_price: line.price,
+
             discount_percent: line.discount,
-            gst_rate: line.item.gst_rate,
+
+            gst_rate: getGstRate(line.item),
+
         })),
 
-        discountValid ? Number(discountText || 0) : 0,
+        discount,
 
         po.is_inter_state
 
@@ -235,17 +416,31 @@ const readReceipt = (po, inputs, discountInput) => {
     let discountError = "";
 
     if (!discountValid) {
-        discountError = "Enter a valid discount.";
-    } else if (Number(discountText || 0) > summary.subtotal) {
-        discountError = "Discount cannot be more than the subtotal.";
+
+        discountError =
+            "Enter a valid discount.";
+
+    } else if (discount > summary.subtotal) {
+
+        discountError =
+            "Discount cannot be more than the subtotal.";
+
     }
 
     const hasErrors =
-        lines.some((line) => Object.keys(line.errors).length > 0) || Boolean(discountError);
+
+        lines.some(
+            (line) =>
+                Object.keys(line.errors).length > 0
+        ) ||
+
+        Boolean(discountError);
 
     return {
 
-        lines: new Map(lines.map((line) => [line.item.id, line])),
+        lines: new Map(
+            lines.map((line) => [line.item.id, line])
+        ),
 
         summary,
 
@@ -253,21 +448,35 @@ const readReceipt = (po, inputs, discountInput) => {
 
         ready: entered.length > 0 && !hasErrors,
 
-        receivedQty: entered.reduce((total, line) => total + line.quantity, 0),
+        receivedQty: entered.reduce(
+            (total, line) => total + line.quantity,
+            0
+        ),
 
-        defectiveQty: entered.reduce((total, line) => total + line.defective, 0),
+        defectiveQty: entered.reduce(
+            (total, line) => total + line.defective,
+            0
+        ),
 
         payload: {
 
             items: entered.map((line) => ({
+
                 item_id: line.item.id,
+
                 received_qty: line.quantity,
+
                 damaged_qty: line.defective,
-                ...(line.price !== null ? { unit_price: line.price } : {}),
+
+                ...(line.price !== null
+                    ? { unit_price: line.price }
+                    : {}),
+
                 discount_percent: line.discount,
+
             })),
 
-            discount: discountValid ? Number(discountText || 0) : 0,
+            discount,
 
         },
 
@@ -275,11 +484,40 @@ const readReceipt = (po, inputs, discountInput) => {
 
 };
 
+// ========================================
+// Calculate Received Order Summary
+// ========================================
+
+const calculateReceivedSummary = (po) =>
+
+    calculateStoreOrderSummary(
+
+        (po.items || []).map((item) => ({
+
+            quantity: Number(
+                item.received_qty ?? 0
+            ),
+
+            unit_price: Number(
+                item.unit_price ?? 0
+            ),
+
+            discount_percent: Number(
+                item.discount_percent ?? 0
+            ),
+
+            gst_rate: getGstRate(item),
+
+        })),
+
+        Number(po.discount ?? 0),
+
+        po.is_inter_state
+
+    );
 
 // ========================================
-// Purchase Order Details
-// good units become a stock batch + invoice at the discounted price
-// defective units are not paid and stay pending
+// Purchase Order Details Component
 // ========================================
 
 export default function PurchaseOrderDetails() {
@@ -294,26 +532,37 @@ export default function PurchaseOrderDetails() {
 
     const firstInputRef = useRef(null);
 
+    const receivingRef = useRef(false);
+
     const [po, setPO] = useState(null);
 
     const [inputs, setInputs] = useState({});
 
-    const [receiveDiscount, setReceiveDiscount] = useState("");
+    const [receiveDiscount, setReceiveDiscount] =
+        useState("0");
 
     const [loading, setLoading] = useState(true);
 
     const [refreshKey, setRefreshKey] = useState(0);
 
-    const [serverError, setServerError] = useState("");
+    const [serverError, setServerError] =
+        useState("");
 
-    const [receiveError, setReceiveError] = useState("");
+    const [receiveError, setReceiveError] =
+        useState("");
 
-    const [successMessage, setSuccessMessage] = useState("");
+    const [successMessage, setSuccessMessage] =
+        useState("");
 
-    const [isReceiving, setIsReceiving] = useState(false);
+    const [isReceiving, setIsReceiving] =
+        useState(false);
 
-    const [showCancel, setShowCancel] = useState(false);
+    const [showCancel, setShowCancel] =
+        useState(false);
 
+    // ========================================
+    // Fetch Purchase Order
+    // ========================================
 
     useEffect(() => {
 
@@ -329,27 +578,50 @@ export default function PurchaseOrderDetails() {
 
                 setServerError("");
 
-                const result = await getPurchaseOrderById(id, controller.signal);
+                const result = await getPurchaseOrderById(
+                    id,
+                    controller.signal
+                );
+
+                if (controller.signal.aborted) return;
 
                 if (!result.purchase_order) {
-                    throw new Error("Invalid purchase order response");
+
+                    throw new Error(
+                        "Invalid purchase order response"
+                    );
+
                 }
 
                 setPO(result.purchase_order);
 
-                setInputs(initialInputs(result.purchase_order));
+                setInputs(
+                    initialInputs(result.purchase_order)
+                );
 
                 setReceiveDiscount("0");
 
             } catch (error) {
 
-                if (controller.signal.aborted || error.name === "AbortError") return;
+                if (
+                    controller.signal.aborted ||
+                    error.name === "AbortError"
+                ) {
+                    return;
+                }
 
-                setServerError(error.message || "Failed to fetch purchase order");
+                setServerError(
+                    error.message ||
+                    "Failed to fetch purchase order"
+                );
 
             } finally {
 
-                if (!controller.signal.aborted) setLoading(false);
+                if (!controller.signal.aborted) {
+
+                    setLoading(false);
+
+                }
 
             }
 
@@ -361,16 +633,26 @@ export default function PurchaseOrderDetails() {
 
     }, [authLoading, id, refreshKey]);
 
+    // ========================================
+    // Focus First Receiving Input
+    // ========================================
 
-    // came from the list's Receive button, focus the first input
-    const wantsReceive = searchParams.get("action") === "receive";
+    const wantsReceive =
+        searchParams.get("action") === "receive";
 
     useEffect(() => {
 
-        if (wantsReceive && !loading) firstInputRef.current?.focus();
+        if (wantsReceive && !loading) {
+
+            firstInputRef.current?.focus();
+
+        }
 
     }, [wantsReceive, loading]);
 
+    // ========================================
+    // Update Product Input
+    // ========================================
 
     const setInput = (itemId, field, value) => {
 
@@ -378,36 +660,65 @@ export default function PurchaseOrderDetails() {
 
             ...previous,
 
-            [itemId]: { ...previous[itemId], [field]: value },
+            [itemId]: {
+
+                ...previous[itemId],
+
+                [field]: value,
+
+            },
 
         }));
 
     };
 
+    // ========================================
+    // Update Defective Quantity
+    // ========================================
 
-    // defective comes out of receiving qty, sum never exceeds remaining
     const setDefective = (item, value) => {
 
         setInputs((previous) => {
 
             const current = previous[item.id] || {};
 
-            const defective = WHOLE_NUMBER.test(value.trim()) ? Number(value) : 0;
+            const defective = WHOLE_NUMBER.test(
+                value.trim()
+            )
+                ? Number(value)
+                : 0;
 
-            const quantity = Number(current.quantity) || 0;
+            const quantity =
+                Number(current.quantity) || 0;
 
-            const fits = defective <= item.remaining_qty;
+            const fits =
+                defective <= item.remaining_qty;
 
             return {
 
                 ...previous,
 
                 [item.id]: {
+
                     ...current,
+
                     defective: value,
-                    ...(fits && quantity + defective > item.remaining_qty
-                        ? { quantity: String(item.remaining_qty - defective) }
+
+                    ...(fits &&
+                        quantity + defective >
+                        item.remaining_qty
+
+                        ? {
+
+                            quantity: String(
+                                item.remaining_qty -
+                                defective
+                            ),
+
+                        }
+
                         : {}),
+
                 },
 
             };
@@ -416,14 +727,30 @@ export default function PurchaseOrderDetails() {
 
     };
 
+    // ========================================
+    // Receive Purchase Order
+    // ========================================
 
     const handleReceive = async () => {
 
-        if (!po) return;
+        if (
+            !po ||
+            loading ||
+            receivingRef.current ||
+            showCancel
+        ) {
+            return;
+        }
 
-        const receipt = readReceipt(po, inputs, receiveDiscount);
+        const receipt = readReceipt(
+            po,
+            inputs,
+            receiveDiscount
+        );
 
         if (!receipt.ready) return;
+
+        receivingRef.current = true;
 
         setReceiveError("");
 
@@ -433,13 +760,19 @@ export default function PurchaseOrderDetails() {
 
         try {
 
-            const result = await receivePurchaseOrder(id, receipt.payload);
+            const result = await receivePurchaseOrder(
+                id,
+                receipt.payload
+            );
 
             const invoice = result.purchase_invoice;
 
-            const defectiveText = receipt.defectiveQty > 0
-                ? ` (${units(receipt.defectiveQty)} defective)`
-                : "";
+            const defectiveText =
+                receipt.defectiveQty > 0
+
+                    ? ` (${units(receipt.defectiveQty)} defective)`
+
+                    : "";
 
             setSuccessMessage(
 
@@ -447,7 +780,11 @@ export default function PurchaseOrderDetails() {
 
                     <>
 
-                        Received {units(receipt.receivedQty)} units{defectiveText}. Stock updated
+                        Received{" "}
+
+                        {units(receipt.receivedQty)} units
+
+                        {defectiveText}. Stock updated
 
                         {invoice && (
 
@@ -476,19 +813,30 @@ export default function PurchaseOrderDetails() {
 
                 ) : (
 
-                    `Recorded ${units(receipt.defectiveQty)} defective units. They stay pending on this order.`
+                    `Recorded ${units(
+                        receipt.defectiveQty
+                    )} defective units. They stay pending on this order.`
 
                 )
 
             );
 
-            setRefreshKey((previous) => previous + 1);
+            setLoading(true);
+
+            setRefreshKey(
+                (previous) => previous + 1
+            );
 
         } catch (error) {
 
-            setReceiveError(error.message || "Failed to receive products.");
+            setReceiveError(
+                error.message ||
+                "Failed to receive products."
+            );
 
         } finally {
+
+            receivingRef.current = false;
 
             setIsReceiving(false);
 
@@ -496,6 +844,9 @@ export default function PurchaseOrderDetails() {
 
     };
 
+    // ========================================
+    // Loading State
+    // ========================================
 
     if ((loading && !po) || authLoading) {
 
@@ -511,6 +862,9 @@ export default function PurchaseOrderDetails() {
 
     }
 
+    // ========================================
+    // Error State
+    // ========================================
 
     if (!po) {
 
@@ -523,7 +877,8 @@ export default function PurchaseOrderDetails() {
                     className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-600"
                 >
 
-                    {serverError || "Purchase order not found"}
+                    {serverError ||
+                        "Purchase order not found"}
 
                 </div>
 
@@ -542,27 +897,57 @@ export default function PurchaseOrderDetails() {
 
     }
 
+    // ========================================
+    // Derived Values
+    // ========================================
 
-    const isOpen = OPEN_STATUSES.includes(po.status);
+    const isOpen =
+        OPEN_STATUSES.includes(po.status);
+
+    const isBusy =
+        isReceiving || loading;
 
     const firstReceivableId = isOpen
-        ? po.items.find((item) => item.remaining_qty > 0)?.id
+
+        ? po.items.find(
+            (item) => item.remaining_qty > 0
+        )?.id
+
         : null;
 
-    const receipt = readReceipt(po, inputs, receiveDiscount);
+    const receipt = readReceipt(
+        po,
+        inputs,
+        receiveDiscount
+    );
 
-    const receiptTotals = receipt.summary;
+    const totals = isOpen
 
+        ? receipt.summary
+
+        : calculateReceivedSummary(po);
+
+    const columns = isOpen
+
+        ? RECEIVE_COLUMNS
+
+        : RECEIVED_COLUMNS;
+
+    // ========================================
+    // User Interface
+    // ========================================
 
     return (
 
-        <div className="space-y-6 p-4 sm:p-6">
+        <div className="min-w-0 space-y-6 p-4 sm:p-6">
 
-            {/* Page Header */}
+            {/* ========================================
+                Page Header
+            ======================================== */}
 
             <div className="flex flex-wrap items-center justify-between gap-4">
 
-                <h1 className="flex items-center gap-3 text-2xl font-bold text-gray-900">
+                <h1 className="flex flex-wrap items-center gap-3 text-2xl font-bold text-gray-900">
 
                     {po.po_number}
 
@@ -574,8 +959,10 @@ export default function PurchaseOrderDetails() {
 
                     <button
                         type="button"
-                        onClick={() => navigate("/purchase-orders")}
-                        className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                        onClick={() =>
+                            navigate("/purchase-orders")
+                        }
+                        className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50"
                     >
 
                         <ArrowLeft size={16} />
@@ -590,7 +977,7 @@ export default function PurchaseOrderDetails() {
 
                             <button
                                 type="button"
-                                disabled={isReceiving}
+                                disabled={isBusy}
                                 onClick={() => {
 
                                     setSuccessMessage("");
@@ -598,7 +985,7 @@ export default function PurchaseOrderDetails() {
                                     setShowCancel(true);
 
                                 }}
-                                className="cursor-pointer rounded-lg border border-red-300 bg-white px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                                className="h-10 cursor-pointer rounded-lg border border-red-300 bg-white px-4 text-sm font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >
 
                                 Cancel Remaining Products
@@ -607,12 +994,18 @@ export default function PurchaseOrderDetails() {
 
                             <button
                                 type="button"
-                                disabled={isReceiving || loading || !receipt.ready}
+                                disabled={
+                                    isBusy ||
+                                    !receipt.ready ||
+                                    showCancel
+                                }
                                 onClick={handleReceive}
-                                className="cursor-pointer rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                                className="h-10 cursor-pointer rounded-lg bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                             >
 
-                                {isReceiving ? "Receiving..." : "Receive Products"}
+                                {isReceiving
+                                    ? "Receiving..."
+                                    : "Receive Products"}
 
                             </button>
 
@@ -624,6 +1017,9 @@ export default function PurchaseOrderDetails() {
 
             </div>
 
+            {/* ========================================
+                Success and Error Messages
+            ======================================== */}
 
             {(successMessage || serverError) && (
 
@@ -631,7 +1027,9 @@ export default function PurchaseOrderDetails() {
                     role={serverError ? "alert" : "status"}
                     className={`rounded-lg border p-4 text-sm ${
                         serverError
+
                             ? "border-red-200 bg-red-50 text-red-600"
+
                             : "border-green-200 bg-green-50 text-green-700"
                     }`}
                 >
@@ -642,30 +1040,57 @@ export default function PurchaseOrderDetails() {
 
             )}
 
+            {/* ========================================
+                Purchase Order Information
+            ======================================== */}
 
-            {/* Information Columns */}
-
-            <section className="grid grid-cols-1 gap-6 rounded-xl border border-gray-200 bg-white p-5 shadow-sm md:grid-cols-2 xl:grid-cols-4">
+            <section
+                className={`grid grid-cols-1 gap-6 rounded-xl border border-gray-200 bg-white p-5 shadow-sm md:grid-cols-2 ${
+                    po.store_order
+                        ? "xl:grid-cols-4"
+                        : "xl:grid-cols-3"
+                }`}
+            >
 
                 <InfoColumn title="Purchase Order">
 
                     <p>
 
-                        PO Number: <span className="font-mono">{po.po_number}</span>
+                        PO Number:{" "}
+
+                        <span className="font-mono">
+
+                            {po.po_number}
+
+                        </span>
 
                     </p>
 
-                    <p>Order Date: {formatDate(po.order_date)}</p>
+                    <p>
+
+                        Order Date:{" "}
+
+                        {formatDate(po.order_date)}
+
+                    </p>
 
                     {po.expected_date && (
 
-                        <p>Expected Delivery: {formatDate(po.expected_date)}</p>
+                        <p>
+
+                            Expected Delivery:{" "}
+
+                            {formatDate(po.expected_date)}
+
+                        </p>
 
                     )}
 
                     <p className="flex items-center gap-2">
 
-                        Status: <StatusBadge status={po.status} />
+                        Status:
+
+                        <StatusBadge status={po.status} />
 
                     </p>
 
@@ -675,24 +1100,26 @@ export default function PurchaseOrderDetails() {
 
                             Purchase Invoices:{" "}
 
-                            {po.invoices.map((invoice, index) => (
+                            {po.invoices.map(
+                                (invoice, index) => (
 
-                                <span key={invoice.id}>
+                                    <span key={invoice.id}>
 
-                                    {index > 0 && ", "}
+                                        {index > 0 && ", "}
 
-                                    <Link
-                                        to={`/purchase-invoices/${invoice.id}`}
-                                        className="whitespace-nowrap font-medium text-blue-600 hover:underline"
-                                    >
+                                        <Link
+                                            to={`/purchase-invoices/${invoice.id}`}
+                                            className="font-medium text-blue-600 hover:underline"
+                                        >
 
-                                        {invoice.invoice_number}
+                                            {invoice.invoice_number}
 
-                                    </Link>
+                                        </Link>
 
-                                </span>
+                                    </span>
 
-                            ))}
+                                )
+                            )}
 
                         </p>
 
@@ -700,24 +1127,49 @@ export default function PurchaseOrderDetails() {
 
                 </InfoColumn>
 
+                {/* Vendor Details */}
 
                 <InfoColumn title="Vendor Details">
 
-                    <p className="font-semibold text-gray-900">{po.vendor?.vendor_name || "—"}</p>
+                    <p className="font-semibold text-gray-900">
 
-                    <p>{po.vendor?.contact_person}</p>
+                        {po.vendor?.vendor_name || "—"}
 
-                    <p>{[po.vendor?.phone, po.vendor?.email].filter(Boolean).join(" · ")}</p>
+                    </p>
+
+                    <p>
+
+                        {po.vendor?.contact_person || "—"}
+
+                    </p>
+
+                    <p>
+
+                        {po.vendor?.phone || "—"}
+
+                    </p>
+
+                    <p className="break-all">
+
+                        {po.vendor?.email || "—"}
+
+                    </p>
 
                 </InfoColumn>
 
+                {/* Vendor Address */}
 
                 <InfoColumn title="Vendor Address">
 
-                    <p className="whitespace-pre-line">{po.vendor?.address || "—"}</p>
+                    <p className="whitespace-pre-line break-words">
+
+                        {po.vendor?.address || "—"}
+
+                    </p>
 
                 </InfoColumn>
 
+                {/* Related Store Order */}
 
                 {po.store_order && (
 
@@ -738,10 +1190,11 @@ export default function PurchaseOrderDetails() {
 
             </section>
 
+            {/* ========================================
+                Products Table
+            ======================================== */}
 
-            {/* Products */}
-
-            <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+            <section className="min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
 
                 <div className="border-b border-gray-200 px-5 py-4">
 
@@ -768,18 +1221,36 @@ export default function PurchaseOrderDetails() {
 
                 <div className="overflow-x-auto">
 
-                    <table className="w-full whitespace-nowrap text-left text-sm">
+                    <table
+                        className={`w-full whitespace-nowrap text-left text-sm ${
+                            isOpen
+                                ? "min-w-[1350px]"
+                                : "min-w-[1100px]"
+                        }`}
+                    >
+
+                        {/* Table Header */}
 
                         <thead className="border-b border-gray-200 bg-gray-50">
 
                             <tr>
 
-                                {COLUMNS.map((column, index) => (
+                                {columns.map((column, index) => (
 
                                     <th
                                         key={column}
-                                        className={`px-3 py-3 font-semibold text-gray-600 ${
-                                            index > 0 ? "text-right" : ""
+                                        scope="col"
+                                        className={`whitespace-nowrap px-3 py-3 font-semibold ${
+                                            index === 0
+                                                ? "text-left"
+                                                : "text-right"
+                                        } ${
+                                            isOpen &&
+                                            EDITABLE_COLUMNS.includes(column)
+
+                                                ? "bg-blue-50 text-blue-700"
+
+                                                : "text-gray-600"
                                         }`}
                                     >
 
@@ -789,55 +1260,107 @@ export default function PurchaseOrderDetails() {
 
                                 ))}
 
-                                {isOpen ? RECEIVE_COLUMNS.map((column) => (
-
-                                    <th
-                                        key={column}
-                                        className="bg-blue-50 px-3 py-3 text-right font-semibold text-blue-700"
-                                    >
-
-                                        {column}
-
-                                    </th>
-
-                                )) : (
-
-                                    <th className="px-3 py-3 text-right font-semibold text-gray-600">
-                                        Line Total
-                                    </th>
-
-                                )}
-
                             </tr>
 
                         </thead>
+
+                        {/* Table Body */}
 
                         <tbody className="divide-y divide-gray-100">
 
                             {po.items.map((item) => {
 
-                                const canReceive = isOpen && item.remaining_qty > 0;
+                                const canReceive =
+                                    isOpen &&
+                                    item.remaining_qty > 0;
 
-                                const value = inputs[item.id] || {};
+                                const value =
+                                    inputs[item.id] || {};
 
-                                const line = receipt.lines.get(item.id);
+                                const line =
+                                    receipt.lines.get(item.id);
 
-                                const errors = line?.errors || {};
+                                const errors =
+                                    line?.errors || {};
 
-                                const lineError = Object.values(errors)[0];
+                                const lineError =
+                                    Object.values(errors)[0];
 
-                                const isFirst = item.id === firstReceivableId;
+                                const isFirst =
+                                    item.id === firstReceivableId;
 
                                 const border = (invalid) =>
-                                    invalid ? "border-red-400" : "border-gray-300";
+
+                                    invalid
+
+                                        ? "border-red-400"
+
+                                        : "border-gray-300";
+
+                                // GST Rate
+
+                                const gstRate =
+                                    getGstRate(item);
+
+                                // Receiving or Received Quantity
+
+                                const quantity = canReceive
+
+                                    ? Number(line?.quantity ?? 0)
+
+                                    : Number(item.received_qty ?? 0);
+
+                                // Purchase Price
+
+                                const price = canReceive
+
+                                    ? Number(line?.price ?? 0)
+
+                                    : Number(item.unit_price ?? 0);
+
+                                // Discount Percentage
+
+                                const discount = canReceive
+
+                                    ? Number(line?.discount ?? 0)
+
+                                    : Number(
+                                        item.discount_percent ?? 0
+                                    );
+
+                                // Calculate Product Amounts
+
+                                const {
+                                    taxableAmount,
+                                    taxAmount,
+                                    totalAmount,
+                                } = calculateLineAmounts(
+
+                                    quantity,
+
+                                    price,
+
+                                    discount,
+
+                                    gstRate
+
+                                );
+
+                                const showAmounts =
+                                    !canReceive || !lineError;
 
                                 return (
 
-                                    <tr key={item.id}>
+                                    <tr
+                                        key={item.id}
+                                        className="align-middle hover:bg-gray-50/60"
+                                    >
 
-                                        <td className="min-w-40 whitespace-normal px-3 py-4 font-medium text-gray-900">
+                                        {/* 1. Product Name */}
 
-                                            {item.product?.name}
+                                        <td className="min-w-[180px] max-w-[240px] whitespace-normal px-3 py-3 font-medium text-gray-900">
+
+                                            {item.product?.name || "—"}
 
                                             {lineError && (
 
@@ -851,141 +1374,286 @@ export default function PurchaseOrderDetails() {
 
                                         </td>
 
-                                        <td className="px-3 py-4 text-right">{item.ordered_qty}</td>
+                                        {/* 2. Ordered Quantity */}
 
-                                        <td className="px-3 py-4 text-right text-gray-600">
-                                            {Number(item.gst_rate ?? item.product?.gst_rate ?? 0)}%
+                                        <td className={CELL_CLASS}>
+
+                                            {units(item.ordered_qty)}
+
                                         </td>
 
-                                        {!isOpen && (
-                                            <td className="px-3 py-4 text-right font-medium text-gray-900">
-                                                {formatCurrency(
-                                                    Number(item.received_qty ?? item.ordered_qty ?? 0) *
-                                                    Number(item.unit_price ?? 0)
+                                        {/* 3. Receiving / Received Quantity */}
+
+                                        {isOpen ? (
+
+                                            <td className={RECEIVE_CELL_CLASS}>
+
+                                                {canReceive ? (
+
+                                                    <input
+                                                        ref={
+                                                            isFirst
+                                                                ? firstInputRef
+                                                                : undefined
+                                                        }
+                                                        type="number"
+                                                        min="0"
+                                                        max={item.remaining_qty}
+                                                        step="1"
+                                                        aria-label={`Receiving quantity for ${item.product?.name}`}
+                                                        value={value.quantity ?? ""}
+                                                        disabled={isBusy}
+                                                        onChange={(e) =>
+                                                            setInput(
+                                                                item.id,
+                                                                "quantity",
+                                                                e.target.value
+                                                            )
+                                                        }
+                                                        className={`w-24 ${INPUT_CLASS} ${border(
+                                                            errors.quantity ||
+                                                            errors.total
+                                                        )}`}
+                                                    />
+
+                                                ) : (
+
+                                                    <span className="text-gray-600">
+
+                                                        {units(
+                                                            item.received_qty ?? 0
+                                                        )}
+
+                                                    </span>
+
                                                 )}
+
                                             </td>
+
+                                        ) : (
+
+                                            <td className={CELL_CLASS}>
+
+                                                {units(quantity)}
+
+                                            </td>
+
                                         )}
+
+                                        {/* 4. Defective Quantity */}
 
                                         {isOpen && (
 
-                                            <>
+                                            <td className={RECEIVE_CELL_CLASS}>
 
-                                                <td className="bg-blue-50/40 px-3 py-3 text-right">
+                                                {canReceive ? (
 
-                                                    {canReceive ? (
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        max={item.remaining_qty}
+                                                        step="1"
+                                                        aria-label={`Defective quantity for ${item.product?.name}`}
+                                                        value={value.defective ?? ""}
+                                                        disabled={isBusy}
+                                                        onChange={(e) =>
+                                                            setDefective(
+                                                                item,
+                                                                e.target.value
+                                                            )
+                                                        }
+                                                        className={`w-24 ${INPUT_CLASS} ${border(
+                                                            errors.defective ||
+                                                            errors.total
+                                                        )}`}
+                                                    />
 
-                                                        <input
-                                                            ref={isFirst ? firstInputRef : undefined}
-                                                            type="number"
-                                                            min="0"
-                                                            max={item.remaining_qty}
-                                                            step="1"
-                                                            aria-label={`Receiving quantity for ${item.product?.name}`}
-                                                            value={value.quantity ?? ""}
-                                                            disabled={isReceiving}
-                                                            onChange={(e) =>
-                                                                setInput(item.id, "quantity", e.target.value)
-                                                            }
-                                                            className={`w-20 ${INPUT_CLASS} ${border(errors.quantity || errors.total)}`}
-                                                        />
+                                                ) : (
 
-                                                    ) : "—"}
+                                                    "—"
 
-                                                </td>
+                                                )}
 
-                                                <td className="bg-blue-50/40 px-3 py-3 text-right">
-
-                                                    {canReceive ? (
-
-                                                        <input
-                                                            type="number"
-                                                            min="0"
-                                                            max={item.remaining_qty}
-                                                            step="1"
-                                                            aria-label={`Defective quantity for ${item.product?.name}`}
-                                                            value={value.defective ?? ""}
-                                                            disabled={isReceiving}
-                                                            onChange={(e) =>
-                                                                setDefective(item, e.target.value)
-                                                            }
-                                                            className={`w-20 ${INPUT_CLASS} ${border(errors.defective || errors.total)}`}
-                                                        />
-
-                                                    ) : "—"}
-
-                                                </td>
-
-                                                <td className="bg-blue-50/40 px-3 py-3 text-right">
-
-                                                    {canReceive ? (
-
-                                                        <div
-                                                            className={`ml-auto flex w-32 overflow-hidden rounded-lg border bg-white focus-within:border-blue-600 ${border(errors.price)}`}
-                                                        >
-
-                                                            <span className="flex items-center border-r border-gray-300 bg-gray-50 px-2.5 text-gray-500">
-
-                                                                ₹
-
-                                                            </span>
-
-                                                            <input
-                                                                type="text"
-                                                                inputMode="decimal"
-                                                                aria-label={`Purchase price for ${item.product?.name}`}
-                                                                value={value.price ?? ""}
-                                                                disabled={isReceiving}
-                                                                onChange={(e) =>
-                                                                    setInput(item.id, "price", e.target.value)
-                                                                }
-                                                                className="w-full px-2.5 py-2 text-right text-sm outline-none"
-                                                            />
-
-                                                        </div>
-
-                                                    ) : "—"}
-
-                                                </td>
-
-                                                <td className="bg-blue-50/40 px-3 py-3 text-right">
-
-                                                    {canReceive ? (
-
-                                                        <input
-                                                            type="text"
-                                                            inputMode="decimal"
-                                                            aria-label={`Discount percent for ${item.product?.name}`}
-                                                            value={value.discount ?? ""}
-                                                            disabled={isReceiving}
-                                                            onChange={(e) =>
-                                                                setInput(item.id, "discount", e.target.value)
-                                                            }
-                                                            className={`w-20 ${INPUT_CLASS} ${border(errors.discount)}`}
-                                                        />
-
-                                                    ) : "—"}
-
-                                                </td>
-
-                                                <td className="px-3 py-4 text-right font-medium text-gray-900">
-                                                    {canReceive
-                                                        ? formatCurrency(
-                                                            Number(value.quantity || 0) *
-                                                            Number(value.price || 0) *
-                                                            (1 - Number(value.discount || 0) / 100)
-                                                        )
-                                                        : "—"}
-                                                </td>
-
-                                            </>
+                                            </td>
 
                                         )}
+
+                                        {/* 5. MRP */}
+
+                                        <td className={`${CELL_CLASS} text-gray-600`}>
+
+                                            {formatCurrency(
+                                                item.product?.mrp ?? 0
+                                            )}
+
+                                        </td>
+
+                                        {/* 6. Purchase Price */}
+
+                                        <td
+                                            className={
+                                                isOpen
+
+                                                    ? RECEIVE_CELL_CLASS
+
+                                                    : `${CELL_CLASS} text-gray-600`
+                                            }
+                                        >
+
+                                            {canReceive ? (
+
+                                                <div
+                                                    className={`ml-auto flex h-10 w-32 overflow-hidden rounded-lg border bg-white focus-within:border-blue-600 ${border(
+                                                        errors.price
+                                                    )}`}
+                                                >
+
+                                                    <span className="flex shrink-0 items-center border-r border-gray-300 bg-gray-50 px-2.5 text-gray-500">
+
+                                                        ₹
+
+                                                    </span>
+
+                                                    <input
+                                                        type="text"
+                                                        inputMode="decimal"
+                                                        aria-label={`Purchase price for ${item.product?.name}`}
+                                                        value={value.price ?? ""}
+                                                        disabled={isBusy}
+                                                        onChange={(e) =>
+                                                            setInput(
+                                                                item.id,
+                                                                "price",
+                                                                e.target.value
+                                                            )
+                                                        }
+                                                        className="min-w-0 w-full px-2.5 text-right text-sm outline-none disabled:bg-gray-100"
+                                                    />
+
+                                                </div>
+
+                                            ) : (
+
+                                                formatCurrency(price)
+
+                                            )}
+
+                                        </td>
+
+                                        {/* 7. Discount Percentage */}
+
+                                        <td
+                                            className={
+                                                isOpen
+
+                                                    ? RECEIVE_CELL_CLASS
+
+                                                    : `${CELL_CLASS} text-gray-600`
+                                            }
+                                        >
+
+                                            {canReceive ? (
+
+                                                <input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    aria-label={`Discount percent for ${item.product?.name}`}
+                                                    value={value.discount ?? ""}
+                                                    disabled={isBusy}
+                                                    onChange={(e) =>
+                                                        setInput(
+                                                            item.id,
+                                                            "discount",
+                                                            e.target.value
+                                                        )
+                                                    }
+                                                    className={`w-24 ${INPUT_CLASS} ${border(
+                                                        errors.discount
+                                                    )}`}
+                                                />
+
+                                            ) : (
+
+                                                `${discount}%`
+
+                                            )}
+
+                                        </td>
+
+                                        {/* 8. Taxable Amount */}
+
+                                        <td className={`${CELL_CLASS} font-medium text-gray-700`}>
+
+                                            {showAmounts
+
+                                                ? formatCurrency(
+                                                    taxableAmount
+                                                )
+
+                                                : "—"}
+
+                                        </td>
+
+                                        {/* 9. GST Percentage */}
+
+                                        <td className={`${CELL_CLASS} text-gray-600`}>
+
+                                            {gstRate}%
+
+                                        </td>
+
+                                        {/* 10. Tax Amount */}
+
+                                        <td className={`${CELL_CLASS} text-gray-600`}>
+
+                                            {showAmounts
+
+                                                ? formatCurrency(
+                                                    taxAmount
+                                                )
+
+                                                : "—"}
+
+                                        </td>
+
+                                        {/* 11. Total Amount */}
+
+                                        <td className={`${CELL_CLASS} font-semibold text-gray-900`}>
+
+                                            {showAmounts
+
+                                                ? formatCurrency(
+                                                    totalAmount
+                                                )
+
+                                                : "—"}
+
+                                        </td>
 
                                     </tr>
 
                                 );
 
                             })}
+
+                            {/* Empty Products */}
+
+                            {po.items.length === 0 && (
+
+                                <tr>
+
+                                    <td
+                                        colSpan={columns.length}
+                                        className="px-5 py-10 text-center text-gray-500"
+                                    >
+
+                                        No products found.
+
+                                    </td>
+
+                                </tr>
+
+                            )}
 
                         </tbody>
 
@@ -995,85 +1663,42 @@ export default function PurchaseOrderDetails() {
 
             </section>
 
+            {/* ========================================
+                Receipt / Order Summary
+            ======================================== */}
 
-            {/* Receipt Summary */}
+            <div className="flex justify-end">
 
-            {!isOpen && (() => {
-                const receivedSummary = (po.items || []).reduce(
-                    (acc, item) => {
-                        const qty = Number(item.received_qty ?? item.ordered_qty ?? 0);
-                        const price = Number(item.unit_price ?? 0);
-                        const gstRate = Number(item.gst_rate ?? item.product?.gst_rate ?? 0);
-                        const base = qty * price;
-                        const gst = (base * gstRate) / 100;
-                        return {
-                            subtotal: acc.subtotal + base,
-                            gst: acc.gst + gst,
-                        };
-                    },
-                    { subtotal: 0, gst: 0 }
-                );
-                const discount = Number(po.discount ?? 0);
-                const taxableAmount = Math.max(0, receivedSummary.subtotal - discount);
-                const discountRatio = receivedSummary.subtotal > 0 ? taxableAmount / receivedSummary.subtotal : 0;
-                const totalGst = receivedSummary.gst * discountRatio;
-                const igst = po.is_inter_state ? totalGst : 0;
-                const cgst = po.is_inter_state ? 0 : totalGst / 2;
-                const sgst = po.is_inter_state ? 0 : totalGst / 2;
-                const grandTotal = taxableAmount + totalGst;
+                <section className="w-full max-w-md rounded-xl border border-gray-200 bg-white shadow-sm">
 
-                return (
-                    <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-                        <section className="rounded-xl border border-gray-200 bg-white shadow-sm xl:col-start-3">
-                            <div className="border-b border-gray-200 px-5 py-4">
-                                <h2 className="font-semibold text-gray-900">
-                                    Order Summary
-                                </h2>
-                            </div>
-                            <div className="space-y-4 p-5">
-                                <SummaryRow label="Subtotal" value={formatCurrency(receivedSummary.subtotal)} />
-                                <SummaryRow label="Discount" value={formatCurrency(discount)} />
-                                <div className="border-t border-gray-100" />
-                                <SummaryRow label="Taxable Amount" value={formatCurrency(taxableAmount)} />
-                                {po.is_inter_state ? (
-                                    <SummaryRow label="IGST" value={formatCurrency(igst)} />
-                                ) : (
-                                    <>
-                                        <SummaryRow label="CGST" value={formatCurrency(cgst)} />
-                                        <SummaryRow label="SGST" value={formatCurrency(sgst)} />
-                                    </>
-                                )}
-                                <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-4">
-                                    <span className="font-semibold text-gray-900">Total (with GST)</span>
-                                    <span className="text-xl font-bold text-gray-900">
-                                        {formatCurrency(grandTotal)}
-                                    </span>
-                                </div>
-                            </div>
-                        </section>
+                    <div className="border-b border-gray-200 px-5 py-4">
+
+                        <h2 className="font-semibold text-gray-900">
+
+                            {isOpen
+
+                                ? "Receipt Summary"
+
+                                : "Order Summary"}
+
+                        </h2>
+
                     </div>
-                );
-            })()}
 
-            {isOpen && (
+                    <div className="space-y-4 p-5">
 
-                <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+                        {/* Subtotal */}
 
-                    <section className="rounded-xl border border-gray-200 bg-white shadow-sm xl:col-start-3">
+                        <SummaryRow
+                            label="Subtotal"
+                            value={formatCurrency(
+                                totals.subtotal
+                            )}
+                        />
 
-                        <div className="border-b border-gray-200 px-5 py-4">
+                        {/* Discount */}
 
-                            <h2 className="font-semibold text-gray-900">
-
-                                Receipt Summary
-
-                            </h2>
-
-                        </div>
-
-                        <div className="space-y-4 p-5">
-
-                            <SummaryRow label="Subtotal" value={formatCurrency(receiptTotals.subtotal)} />
+                        {isOpen ? (
 
                             <div>
 
@@ -1089,12 +1714,16 @@ export default function PurchaseOrderDetails() {
                                     </label>
 
                                     <div
-                                        className={`flex w-36 overflow-hidden rounded-lg border focus-within:border-blue-600 ${
-                                            receipt.discountError ? "border-red-400" : "border-gray-300"
+                                        className={`flex h-10 w-36 overflow-hidden rounded-lg border focus-within:border-blue-600 ${
+                                            receipt.discountError
+
+                                                ? "border-red-400"
+
+                                                : "border-gray-300"
                                         }`}
                                     >
 
-                                        <span className="flex items-center border-r border-gray-300 bg-gray-50 px-3 text-sm text-gray-500">
+                                        <span className="flex shrink-0 items-center border-r border-gray-300 bg-gray-50 px-3 text-sm text-gray-500">
 
                                             ₹
 
@@ -1106,9 +1735,13 @@ export default function PurchaseOrderDetails() {
                                             inputMode="decimal"
                                             aria-label="Receipt discount"
                                             value={receiveDiscount}
-                                            disabled={isReceiving}
-                                            onChange={(e) => setReceiveDiscount(e.target.value)}
-                                            className="w-full px-3 py-2 text-right text-sm outline-none disabled:bg-gray-100"
+                                            disabled={isBusy}
+                                            onChange={(e) =>
+                                                setReceiveDiscount(
+                                                    e.target.value
+                                                )
+                                            }
+                                            className="min-w-0 w-full px-3 text-right text-sm outline-none disabled:bg-gray-100"
                                         />
 
                                     </div>
@@ -1127,46 +1760,90 @@ export default function PurchaseOrderDetails() {
 
                             </div>
 
-                            <div className="border-t border-gray-100" />
+                        ) : (
 
-                            <SummaryRow label="Taxable Amount" value={formatCurrency(receiptTotals.taxableAmount)} />
+                            <SummaryRow
+                                label="Discount"
+                                value={formatCurrency(
+                                    Number(po.discount ?? 0)
+                                )}
+                            />
 
-                            {po.is_inter_state ? (
+                        )}
 
-                                <SummaryRow label="IGST" value={formatCurrency(receiptTotals.igst)} />
+                        <div className="border-t border-gray-100" />
 
-                            ) : (
+                        {/* Taxable Amount */}
 
-                                <>
-
-                                    <SummaryRow label="CGST" value={formatCurrency(receiptTotals.cgst)} />
-
-                                    <SummaryRow label="SGST" value={formatCurrency(receiptTotals.sgst)} />
-
-                                </>
-
+                        <SummaryRow
+                            label="Taxable Amount"
+                            value={formatCurrency(
+                                totals.taxableAmount
                             )}
+                        />
 
-                            <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-4">
+                        {/* GST */}
 
-                                <span className="font-semibold text-gray-900">Total</span>
+                        {po.is_inter_state ? (
 
-                                <span className="text-xl font-bold text-gray-900">
+                            <SummaryRow
+                                label="IGST"
+                                value={formatCurrency(
+                                    totals.igst
+                                )}
+                            />
 
-                                    {formatCurrency(receiptTotals.grandTotal)}
+                        ) : (
 
-                                </span>
+                            <>
 
-                            </div>
+                                <SummaryRow
+                                    label="CGST"
+                                    value={formatCurrency(
+                                        totals.cgst
+                                    )}
+                                />
+
+                                <SummaryRow
+                                    label="SGST"
+                                    value={formatCurrency(
+                                        totals.sgst
+                                    )}
+                                />
+
+                            </>
+
+                        )}
+
+                        {/* Grand Total */}
+
+                        <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-4">
+
+                            <span className="font-semibold text-gray-900">
+
+                                Total (with GST)
+
+                            </span>
+
+                            <span className="text-xl font-bold tabular-nums text-gray-900">
+
+                                {formatCurrency(
+                                    totals.grandTotal
+                                )}
+
+                            </span>
 
                         </div>
 
-                    </section>
+                    </div>
 
-                </div>
+                </section>
 
-            )}
+            </div>
 
+            {/* ========================================
+                Cancel Purchase Order Modal
+            ======================================== */}
 
             {showCancel && (
 
@@ -1175,13 +1852,23 @@ export default function PurchaseOrderDetails() {
                     onClose={() => setShowCancel(false)}
                     onSuccess={(updated) => {
 
+                        setShowCancel(false);
+
                         setSuccessMessage(
+
                             updated.status === "Cancelled"
+
                                 ? `${updated.po_number} cancelled.`
+
                                 : `Remaining products on ${updated.po_number} cancelled. Received products stay in inventory.`
+
                         );
 
-                        setRefreshKey((previous) => previous + 1);
+                        setLoading(true);
+
+                        setRefreshKey(
+                            (previous) => previous + 1
+                        );
 
                     }}
                 />

@@ -31,14 +31,14 @@ const ITEMS_INCLUDE = {
     orderBy: { id: "asc" },
     include: {
       product: {
-        select: { id: true, name: true, sku: true, unit: true, purchase_price: true },
+        select: { id: true, name: true, sku: true, unit: true, purchase_price: true, mrp: true },
       },
     },
   },
 };
 
 // POs that can still bring stock
-const OPEN_STATUSES = ["Pending", "Partially_Received"];
+const OPEN_STATUSES = ["Pending", "Partially_Received", "Awaiting_Stock"];
 
 
 const createError = (status, message) => {
@@ -86,7 +86,9 @@ const formatStatus = (status) =>
     ? "Partially Received"
     : status === "Partially_Closed"
       ? "Partially Closed"
-      : status;
+      : status === "Awaiting_Stock"
+        ? "Awaiting Stock"
+        : status;
 
 const formatPO = (po, vendorMap = {}) => {
   const items = (po.items || []).map((item) => ({
@@ -135,14 +137,29 @@ const getWholesalerGst = async (wholesalerId, db = prisma) => {
   return wholesaler?.gst_number || "";
 };
 
-// Pending -> Partially Received -> Received
 const getReceiveStatus = (items, closeRemaining) => {
-  const allReceived = items.every((i) => i.received_qty >= i.ordered_qty);
-  const anyReceived = items.some((i) => i.received_qty > 0);
 
-  if (allReceived) return "Received";
-  if (closeRemaining) return anyReceived ? "Partially_Closed" : "Cancelled";
-  return anyReceived ? "Partially_Received" : "Pending";
+  const allReceived = items.every(
+    (item) => item.received_qty >= item.ordered_qty
+  );
+
+  const anyReceived = items.some(
+    (item) => item.received_qty > 0
+  );
+
+  if (allReceived) {
+    return "Received";
+  }
+
+  if (closeRemaining) {
+    return anyReceived
+      ? "Partially_Closed"
+      : "Cancelled";
+  }
+
+  return anyReceived
+    ? "Partially_Received"
+    : "Awaiting_Stock";
 };
 
 

@@ -43,10 +43,6 @@ const INPUT_CLASS =
     "rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none focus:border-blue-600";
 
 
-// ========================================
-// Helper: Date Key (IST)
-// ========================================
-
 const getDateKey = (value) => {
 
     if (!value) return "";
@@ -75,9 +71,6 @@ const getDateKey = (value) => {
 };
 
 
-// ========================================
-// Purchase Orders Page
-// ========================================
 
 export default function PurchaseOrders({
 
@@ -90,11 +83,6 @@ export default function PurchaseOrders({
     const location = useLocation();
 
     const { loading: authLoading } = useAuth();
-
-
-    // ========================================
-    // States
-    // ========================================
 
     const [orders, setOrders] = useState([]);
 
@@ -133,11 +121,6 @@ export default function PurchaseOrders({
     const [selectedOrder, setSelectedOrder] =
         useState(null);
 
-
-    // ========================================
-    // Fetch Purchase Orders and Vendors
-    // ========================================
-
     useEffect(() => {
 
         if (authLoading) return;
@@ -166,9 +149,6 @@ export default function PurchaseOrders({
                     ]);
 
                 if (controller.signal.aborted) return;
-
-
-                // Validate API Responses
 
                 if (!Array.isArray(orderResult?.orders)) {
 

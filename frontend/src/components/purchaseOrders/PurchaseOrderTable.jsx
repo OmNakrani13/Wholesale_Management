@@ -22,6 +22,7 @@ const COLUMNS = [
 
 
 const STATUS_CLASSES = {
+    "Awaiting Stock": "bg-gray-100 text-gray-600",
 
     Pending: "bg-yellow-100 text-yellow-700",
 

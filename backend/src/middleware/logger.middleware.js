@@ -1,10 +1,3 @@
-// ========================================
-// Request Logger
-// ========================================
-
-// e.g. 10:42:07 POST /api/auth/login 401 23 ms - Invalid email or password
-// never log request bodies, they can have passwords
-
 const COLORS = {
     green: "\x1b[32m",
     yellow: "\x1b[33m",
@@ -21,7 +14,6 @@ export const requestLogger = (req, res, next) => {
 
     const start = process.hrtime.bigint();
 
-    // keep the JSON body so a failed call can log its message
     const sendJson = res.json.bind(res);
 
     res.json = (body) => {
@@ -47,7 +39,6 @@ export const requestLogger = (req, res, next) => {
             line += ` - ${body.message}`;
         }
 
-        // validation errors: field and reason
         if (status >= 400 && Array.isArray(body?.errors)) {
             line += ` (${body.errors
                 .map((error) => `${error.field}: ${error.message}`)
@@ -61,12 +52,6 @@ export const requestLogger = (req, res, next) => {
     next();
 };
 
-
-// ========================================
-// Error Logger
-// ========================================
-
-// full stack in dev, only the error code in production (no query data)
 export const logError = (label, error) => {
 
     if (process.env.NODE_ENV === "production") {

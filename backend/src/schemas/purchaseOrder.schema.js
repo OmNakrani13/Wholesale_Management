@@ -5,7 +5,7 @@ import {
   moneyField,
   quantityField,
   checkDuplicateProducts,
-} from "./order.fields.js";
+} from "./order.schema.js";
 
 
 // ========================================

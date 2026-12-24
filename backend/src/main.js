@@ -21,11 +21,6 @@ import { requestLogger, logError } from "./middleware/logger.middleware.js";
 
 const app = express();
 
-
-// ===============================
-// MIDDLEWARE
-// ===============================
-
 app.use(helmet());
 
 app.use(
@@ -33,12 +28,10 @@ app.use(
     origin: process.env.FRONTEND_URL || "http://localhost:5173",
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     allowedHeaders: ["Content-Type", "Authorization"],
-    // needed for the refresh token cookie
     credentials: true,
   })
 );
 
-// logs each API call: method, url, status, time
 app.use(requestLogger);
 
 app.use(express.json({ limit: "100kb" }));
@@ -78,7 +71,6 @@ app.use((req, res) => {
 
 
 app.use((err, req, res, next) => {
-  // bad JSON body (400) already shows in the request log
   if (err.status !== 400) {
     logError(`${req.method} ${req.originalUrl} failed`, err);
   }

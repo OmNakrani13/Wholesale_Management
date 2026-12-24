@@ -4,9 +4,7 @@ import Select from "react-select";
 import { EMPTY_ITEM } from "../../utils/purchaseOrder.utils";
 
 
-// ========================================
-// Constants
-// ========================================
+
 
 const INPUT_CLASS =
     "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600 disabled:bg-gray-100";
@@ -24,10 +22,6 @@ const COLUMNS = [
     "Remove Item",
 ];
 
-
-// ========================================
-// React Select Styles
-// ========================================
 
 const SELECT_STYLES = {
 
@@ -193,9 +187,6 @@ export default function PurchaseOrderItems({
 
         <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
 
-            {/* ========================================
-                Card Header
-            ======================================== */}
 
             <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
 
@@ -209,10 +200,6 @@ export default function PurchaseOrderItems({
 
             </div>
 
-
-            {/* ========================================
-                Product Table
-            ======================================== */}
 
             <div className="overflow-x-auto">
 

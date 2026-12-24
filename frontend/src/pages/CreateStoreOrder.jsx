@@ -53,10 +53,6 @@ const LABEL_CLASS =
     "mb-2 block text-sm font-medium text-gray-700";
 
 
-// ========================================
-// Create Store Order (also edits a Pending order)
-// ========================================
-
 export default function CreateStoreOrder() {
 
     const navigate = useNavigate();
@@ -69,28 +65,17 @@ export default function CreateStoreOrder() {
 
     const { loading: authLoading } = useAuth();
 
-
-    // ========================================
-    // States
-    // ========================================
-
     const [stores, setStores] = useState([]);
 
     const [products, setProducts] = useState([]);
 
     const [ourGstNumber, setOurGstNumber] = useState("");
 
-    // only set in edit mode
     const [order, setOrder] = useState(null);
 
     const [loading, setLoading] = useState(true);
 
     const [loadError, setLoadError] = useState("");
-
-
-    // ========================================
-    // React Hook Form
-    // ========================================
 
     const {
         register,
@@ -141,11 +126,6 @@ export default function CreateStoreOrder() {
     const selectedStore = stores.find(
         (store) => String(store.id) === String(storeId)
     );
-
-
-    // ========================================
-    // Load Stores, Products, GSTIN and Order
-    // ========================================
 
     useEffect(() => {
 
@@ -199,7 +179,6 @@ export default function CreateStoreOrder() {
 
                 setStores(storeResult.stores);
 
-                // active products + ones already on the order being edited
                 setProducts(
 
                     inventoryResult.inventory.filter(
@@ -525,9 +504,9 @@ export default function CreateStoreOrder() {
 
                     <div className="space-y-5 p-5">
 
-                        <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+                        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
 
-                            <div>
+                            {/* <div>
 
                                 <label className={LABEL_CLASS}>
 
@@ -542,7 +521,7 @@ export default function CreateStoreOrder() {
                                     className={`${INPUT_CLASS} bg-gray-50 font-mono`}
                                 />
 
-                            </div>
+                            </div> */}
 
 
                             <div>

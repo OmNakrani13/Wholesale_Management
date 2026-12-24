@@ -1,10 +1,6 @@
 import { z } from "zod";
 
 
-// ========================================
-// Fields Shared by Purchase and Store Orders
-// ========================================
-
 export const idField = (message) =>
   z.coerce.number({ error: message })
     .int(message)
@@ -12,7 +8,6 @@ export const idField = (message) =>
     .max(2147483647, message);
 
 
-// "YYYY-MM-DD" and a real date (no 2026-02-30)
 export const dateField = z.string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Select a valid date")
   .refine((value) => {
